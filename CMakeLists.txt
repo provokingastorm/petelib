@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8...4.4)
+cmake_minimum_required(VERSION 3.10...4.4)
 project(petelib VERSION 0.1.0 LANGUAGES C)
 
 set(PETELIB_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" PARENT_SCOPE)
@@ -44,10 +44,39 @@ add_library(petelib STATIC
     src/petelib_random.c
     src/petelib_synth.c
     src/petelib_text.c
+    src/petelib.h
+    src/petelib_behavior.h
+    src/petelib_devtools.h
+    src/petelib_game_module.h
+    src/petelib_hot_reload.h
+    src/petelib_input.h
+    src/petelib_math.h
+    src/petelib_navigation.h
+    src/petelib_net.h
+    src/petelib_packet.h
+    src/petelib_plugin.h
+    src/petelib_random.h
+    src/petelib_synth.h
+    src/petelib_text.h
 )
 
-target_include_directories(petelib PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    PREFIX "Header Files"
+    FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game_module.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_hot_reload.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_input.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_math.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_packet.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_random.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_text.h"
 )
 
 # raylib is PUBLIC: petelib's header exposes raylib types (Vector2, Color).
