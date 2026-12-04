@@ -1,12 +1,14 @@
 /*
  * petelib_math.h
  * ----------------------------------------------------------------------------
- * Small Vector2 helpers that raymath does not provide.
+ * Small Vector2 helpers and random helpers built on raylib's RNG.
  * ----------------------------------------------------------------------------
  */
 
 #ifndef PETELIB_MATH_H
 #define PETELIB_MATH_H
+
+#include <stdbool.h>
 
 #include "raylib.h"
 
@@ -26,6 +28,12 @@ extern "C"
 
     /* Reduces a velocity towards zero using a simple linear decay. */
     Vector2 pl_decay_velocity(Vector2 velocity, float decay_per_second, float delta_seconds);
+
+    /* Returns a random float in [min_value, max_value] using raylib's RNG. */
+    float pl_random_float_range(float min_value, float max_value);
+
+    /* Returns true with the given probability (0.0 .. 1.0). */
+    bool pl_random_chance(float probability);
 
 #ifdef __cplusplus
 }

@@ -20,7 +20,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "petelib_random.h"
+#include "petelib_math.h"
 #include "petelib_behavior.h"
 
 #define PL_BEHAVIOR_NO_SLOT (-1)

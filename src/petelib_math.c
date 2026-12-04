@@ -1,5 +1,5 @@
 /*
- * petelib_math.c - small vector helpers on top of raymath.
+ * petelib_math.c - vector and random helpers on top of raylib.
  */
 
 #include <math.h>
@@ -8,6 +8,7 @@
 #include "raymath.h"
 
 #define PL_SMALL_LENGTH_EPSILON 0.0001f
+#define PL_RANDOM_RESOLUTION 10000
 
 Vector2 pl_vector2_from_angle(const float angle_radians)
 {
@@ -46,4 +47,16 @@ Vector2 pl_decay_velocity(const Vector2 velocity, const float decay_per_second,
 {
     const float keep_factor = Clamp(1.0f - decay_per_second * delta_seconds, 0.0f, 1.0f);
     return Vector2Scale(velocity, keep_factor);
+}
+
+float pl_random_float_range(const float min_value, const float max_value)
+{
+    const float fraction =
+        (float)GetRandomValue(0, PL_RANDOM_RESOLUTION) / (float)PL_RANDOM_RESOLUTION;
+    return min_value + fraction * (max_value - min_value);
+}
+
+bool pl_random_chance(const float probability)
+{
+    return pl_random_float_range(0.0f, 1.0f) < probability;
 }

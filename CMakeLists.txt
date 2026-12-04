@@ -41,7 +41,6 @@ add_library(petelib STATIC
     src/petelib_net.c
     src/petelib_packet.c
     src/petelib_plugin.c
-    src/petelib_random.c
     src/petelib_synth.c
     src/petelib_text.c
     src/petelib.h
@@ -54,7 +53,6 @@ add_library(petelib STATIC
     src/petelib_navigation.h
     src/petelib_net.h
     src/petelib_plugin.h
-    src/petelib_random.h
     src/petelib_synth.h
     src/petelib_text.h
 )
@@ -72,7 +70,6 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_random.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_text.h"
 )

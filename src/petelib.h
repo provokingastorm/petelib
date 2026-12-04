@@ -8,9 +8,8 @@
  * This is the umbrella header: include it to get every module, or include a
  * single module header directly.
  *
- *   petelib_random.h      random floats and chance rolls
  *   petelib_synth.h       procedural audio synthesis
- *   petelib_math.h        Vector2 helpers
+ *   petelib_math.h        Vector2 helpers, random floats and chance rolls
  *   petelib_navigation.h  generic grid navigation and A* plugin
  *   petelib_text.h        shadowed / aligned text drawing
  *   petelib_behavior.h    Halo 2 style behavior trees
@@ -31,7 +30,6 @@
 #ifndef PETELIB_H
 #define PETELIB_H
 
-#include "petelib_random.h"
 #include "petelib_synth.h"
 #include "petelib_math.h"
 #include "petelib_navigation.h"
