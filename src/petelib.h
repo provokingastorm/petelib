@@ -18,9 +18,7 @@
  *   petelib_hot_reload.h  reloading game code from a shared library
  *   petelib_game_module.h common hot-reload game module interface
  *   petelib_plugin.h      subsystems as static or shared library plugins
- *   petelib_net.h         UDP sockets and a headless wall clock
- *   petelib_packet.h      packet writer / reader, datagram batches,
- *                         reliable messages
+ *   petelib_net.h         UDP sockets, packet helpers, and a headless clock
  *   petelib_input.h       keyboard + gamepads -> one virtual pad
  *
  * Conventions (same as the games)
@@ -43,7 +41,6 @@
 #include "petelib_hot_reload.h"
 #include "petelib_plugin.h"
 #include "petelib_net.h"
-#include "petelib_packet.h"
 #include "petelib_input.h"
 
 #endif /* PETELIB_H */

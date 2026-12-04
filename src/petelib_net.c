@@ -1,13 +1,14 @@
 /*
  * petelib_net.c - UDP sockets for Windows (Winsock 2) and everything else
- * (BSD sockets).  See petelib_net.h for why this file must not include
- * raylib.
+ * (BSD sockets).  The socket implementation does not need the packet API or
+ * raylib types from petelib_net.h.
  */
 
 #if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)
 #define _DEFAULT_SOURCE /* getaddrinfo, getifaddrs under -std=c99 */
 #endif
 
+#define PETELIB_NET_NO_PACKET_API
 #include "petelib_net.h"
 
 #include <stdio.h>

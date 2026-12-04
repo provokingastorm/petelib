@@ -1,9 +1,9 @@
 /*
  * petelib_packet.c - packet writer / reader, datagram batches and the
- * reliable message channel (see petelib_packet.h).
+ * reliable message channel (declared in petelib_net.h).
  */
 
-#include "petelib_packet.h"
+#include "petelib_net.h"
 
 #include <math.h>
 #include <string.h>

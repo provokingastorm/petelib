@@ -1,14 +1,15 @@
 /*
  * petelib_net.h
  * ----------------------------------------------------------------------------
- * The thinnest possible UDP layer: non-blocking datagram sockets on Winsock
- * or BSD sockets, IPv4 addresses, and a wall clock that works without a
- * window.
+ * UDP networking and packet serialization: non-blocking datagram sockets on
+ * Winsock or BSD sockets, IPv4 addresses, a headless wall clock, packet
+ * readers and writers, datagram batches, and a reliable message channel.
  *
- * This module does not depend on raylib, and must not: windows.h (pulled in
- * by winsock2.h) clashes with raylib names such as Rectangle, CloseWindow
- * and DrawText, so the two can never meet in one translation unit.  Packing
- * data into datagrams is petelib_packet.h's job.
+ * The socket implementation is kept independent of raylib because windows.h
+ * (pulled in by winsock2.h) clashes with raylib names.  Packet helpers use
+ * raylib's Vector3 and Color types.  petelib_net.c defines
+ * PETELIB_NET_NO_PACKET_API so its socket implementation only sees the UDP
+ * declarations.
  *
  * Programs that use it link ws2_32 on Windows; petelib's CMake does that.
  * ----------------------------------------------------------------------------
@@ -18,6 +19,10 @@
 #define PETELIB_NET_H
 
 #include <stdbool.h>
+
+#ifndef PETELIB_NET_NO_PACKET_API
+#include "raylib.h"
+#endif
 
 #ifdef __cplusplus
 extern "C"
@@ -72,6 +77,125 @@ extern "C"
      * WaitTime they work in headless programs, which have no window. */
     double pl_net_time_seconds(void);
     void pl_net_sleep_seconds(double seconds);
+
+#ifndef PETELIB_NET_NO_PACKET_API
+
+#define PL_PACKET_MAX_DATAGRAM 1200 /* stays under every common MTU     */
+#define PL_PACKET_MAX_STRING 255    /* strings carry a one byte length  */
+#define PL_RELIABLE_CAPACITY 64     /* unacknowledged messages kept     */
+#define PL_RELIABLE_MAX_BYTES 255   /* payload of one message           */
+
+    /* ====================================================================== */
+    /* Packet writer and reader                                               */
+    /* ====================================================================== */
+
+    typedef struct pl_writer_s
+    {
+        unsigned char *data;
+        int size;
+        int capacity;
+        bool overflow;
+    } pl_writer_t;
+
+    typedef struct pl_reader_s
+    {
+        const unsigned char *data;
+        int size;
+        int at;
+        bool overflow;
+    } pl_reader_t;
+
+    void pl_writer_init(pl_writer_t *writer, unsigned char *buffer, int capacity);
+    void pl_reader_init(pl_reader_t *reader, const unsigned char *data, int size);
+
+    void pl_write_bytes(pl_writer_t *writer, const void *bytes, int count);
+    void pl_write_u8(pl_writer_t *writer, unsigned int value);
+    void pl_write_u16(pl_writer_t *writer, unsigned int value);
+    void pl_write_u32(pl_writer_t *writer, unsigned int value);
+    void pl_write_i8(pl_writer_t *writer, int value);
+    void pl_write_i16(pl_writer_t *writer, int value);
+    void pl_write_f32(pl_writer_t *writer, float value);
+    void pl_write_unit(pl_writer_t *writer, float value, float max_value);
+    void pl_write_signed(pl_writer_t *writer, float value, float max_value);
+    void pl_write_angle(pl_writer_t *writer, float radians);
+    void pl_write_vec3(pl_writer_t *writer, Vector3 value);
+    void pl_write_vec3_fixed(pl_writer_t *writer, Vector3 value, float scale);
+    void pl_write_color(pl_writer_t *writer, Color color);
+    void pl_write_string(pl_writer_t *writer, const char *text, int max_length);
+
+    const unsigned char *pl_read_take(pl_reader_t *reader, int count);
+    unsigned int pl_read_u8(pl_reader_t *reader);
+    unsigned int pl_read_u16(pl_reader_t *reader);
+    unsigned int pl_read_u32(pl_reader_t *reader);
+    int pl_read_i8(pl_reader_t *reader);
+    int pl_read_i16(pl_reader_t *reader);
+    float pl_read_f32(pl_reader_t *reader);
+    float pl_read_unit(pl_reader_t *reader, float max_value);
+    float pl_read_signed(pl_reader_t *reader, float max_value);
+    float pl_read_angle(pl_reader_t *reader);
+    Vector3 pl_read_vec3(pl_reader_t *reader);
+    Vector3 pl_read_vec3_fixed(pl_reader_t *reader, float scale);
+    Color pl_read_color(pl_reader_t *reader);
+    void pl_read_string(pl_reader_t *reader, char *out, int out_size);
+
+    /* ====================================================================== */
+    /* Datagram batch                                                         */
+    /* ====================================================================== */
+
+    typedef void (*pl_batch_send_fn)(const unsigned char *data, int size, void *user);
+
+    typedef struct pl_batch_s
+    {
+        unsigned char buffer[PL_PACKET_MAX_DATAGRAM];
+        pl_writer_t packet;
+        unsigned char header[32];
+        int header_size;
+        int capacity;
+        pl_batch_send_fn send;
+        void *user;
+        int datagrams;
+    } pl_batch_t;
+
+    void pl_batch_begin(pl_batch_t *batch, const void *header, int header_size, int capacity,
+                        pl_batch_send_fn send, void *user);
+    void pl_batch_add(pl_batch_t *batch, const pl_writer_t *chunk);
+    void pl_batch_flush(pl_batch_t *batch);
+    int pl_batch_max_chunk(const pl_batch_t *batch);
+
+    /* ====================================================================== */
+    /* Reliable channel                                                       */
+    /* ====================================================================== */
+
+    typedef struct pl_reliable_message_s
+    {
+        unsigned int id;
+        unsigned char kind;
+        int length;
+        unsigned char data[PL_RELIABLE_MAX_BYTES];
+    } pl_reliable_message_t;
+
+    typedef struct pl_reliable_outbox_s
+    {
+        pl_reliable_message_t messages[PL_RELIABLE_CAPACITY];
+        unsigned int next_id;
+        unsigned int acked_id;
+    } pl_reliable_outbox_t;
+
+    typedef struct pl_reliable_inbox_s
+    {
+        unsigned int done_id;
+    } pl_reliable_inbox_t;
+
+    void pl_reliable_outbox_init(pl_reliable_outbox_t *outbox);
+    bool pl_reliable_push(pl_reliable_outbox_t *outbox, unsigned int kind, const void *data,
+                          int length);
+    void pl_reliable_ack(pl_reliable_outbox_t *outbox, unsigned int acked_id);
+    int pl_reliable_pending(const pl_reliable_outbox_t *outbox, const pl_reliable_message_t **out,
+                            int max_out);
+    void pl_reliable_inbox_init(pl_reliable_inbox_t *inbox);
+    bool pl_reliable_accept(pl_reliable_inbox_t *inbox, unsigned int id);
+
+#endif /* PETELIB_NET_NO_PACKET_API */
 
 #ifdef __cplusplus
 }

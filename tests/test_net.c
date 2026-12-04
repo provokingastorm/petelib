@@ -10,7 +10,6 @@
 #include <string.h>
 
 #include "petelib_net.h"
-#include "petelib_packet.h"
 
 #define TEST_PORT 47391
 #define TEST_WAIT_SECONDS 2.0
