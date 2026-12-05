@@ -12,8 +12,7 @@ typedef struct pl_nav_heap_entry_s
 {
     float f;
     int cell;
-}
-pl_nav_heap_entry_t;
+} pl_nav_heap_entry_t;
 typedef struct pl_nav_impl_s
 {
     int width, height, cell_count, max_expansions, heap_capacity;
@@ -26,8 +25,7 @@ typedef struct pl_nav_impl_s
     pl_nav_heap_entry_t *heap;
     unsigned int stamp;
     int heap_count, component_count, last_expansions;
-}
-pl_nav_impl_t;
+} pl_nav_impl_t;
 
 static pl_nav_impl_t *impl(const pl_nav_grid_t *grid)
 {

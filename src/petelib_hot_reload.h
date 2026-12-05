@@ -62,8 +62,7 @@ extern "C"
         int load_count;                 /* successful loads, names the copies  */
         pl_hot_module_accept_fn accept; /* NULL: accept every build            */
         void *accept_user;
-    }
-    pl_hot_module_t;
+    } pl_hot_module_t;
 
     /* Loads the library at `library_path` and calls `entry_symbol`.  Returns
      * false (and leaves the module unloaded) on failure. */

@@ -34,8 +34,7 @@ typedef struct buffer_s
     size_t capacity;
     size_t frame_start;
     int frame_chunks;
-}
-buffer_t;
+} buffer_t;
 
 static void put_bytes(buffer_t *const b, const void *const bytes, const size_t count)
 {
@@ -233,8 +232,7 @@ typedef struct test_tag_s
 {
     const char *name;
     int from, to, direction, repeat;
-}
-test_tag_t;
+} test_tag_t;
 
 static void put_tags(buffer_t *const b, const test_tag_t *const tags, const int count)
 {

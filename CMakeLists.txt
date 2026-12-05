@@ -137,7 +137,7 @@ function(petelib_add_game_host host_target module_target)
 endfunction()
 
 # --- Tests (off by default so games that include petelib skip them) --------
-option(PETELIB_BUILD_TESTS "Build petelib's test programs" OFF)
+option(PETELIB_BUILD_TESTS "Build petelib's test programs" ON)
 
 if (PETELIB_BUILD_TESTS)
     enable_testing()

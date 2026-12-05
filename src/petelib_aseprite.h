@@ -64,16 +64,14 @@ extern "C"
         PL_ASEPRITE_REVERSE = 1,
         PL_ASEPRITE_PING_PONG = 2,
         PL_ASEPRITE_PING_PONG_REVERSE = 3
-    }
-    pl_aseprite_direction_t;
+    } pl_aseprite_direction_t;
 
     typedef enum pl_aseprite_layer_type_e
     {
         PL_ASEPRITE_LAYER_IMAGE = 0,
         PL_ASEPRITE_LAYER_GROUP = 1,
         PL_ASEPRITE_LAYER_TILEMAP = 2
-    }
-    pl_aseprite_layer_type_t;
+    } pl_aseprite_layer_type_t;
 
     typedef struct pl_aseprite_layer_s
     {
@@ -88,8 +86,7 @@ extern "C"
         bool background;
         bool reference;  /* reference layers never render                          */
         int tileset;     /* tilemap layers: index into tilesets                    */
-    }
-    pl_aseprite_layer_t;
+    } pl_aseprite_layer_t;
 
     /* One layer's image on one frame, already converted to RGBA8. */
     typedef struct pl_aseprite_cel_s
@@ -103,16 +100,14 @@ extern "C"
         unsigned char *pixels; /* width * height * 4, straight alpha.  Linked */
                                /*   cels share their source's pixels         */
         bool linked;
-    }
-    pl_aseprite_cel_t;
+    } pl_aseprite_cel_t;
 
     typedef struct pl_aseprite_frame_s
     {
         int duration_ms;
         int first_cel; /* cels of this frame, in draw order (back to front) */
         int cel_count;
-    }
-    pl_aseprite_frame_t;
+    } pl_aseprite_frame_t;
 
     typedef struct pl_aseprite_tag_s
     {
@@ -122,8 +117,7 @@ extern "C"
         int repeat;   /* 0: forever.  N: play N times (a ping-pong bounce */
                       /*   counts as one pass each way)                   */
         Color color;
-    }
-    pl_aseprite_tag_t;
+    } pl_aseprite_tag_t;
 
     /* A slice's bounds on and after `frame` (until the next key). */
     typedef struct pl_aseprite_slice_key_s
@@ -132,8 +126,7 @@ extern "C"
         Rectangle bounds;
         Rectangle center; /* nine-patch, relative to bounds; 0 size if unset */
         Vector2 pivot;    /* relative to bounds; (0,0) if unset             */
-    }
-    pl_aseprite_slice_key_t;
+    } pl_aseprite_slice_key_t;
 
     typedef struct pl_aseprite_slice_s
     {
@@ -142,8 +135,7 @@ extern "C"
         bool has_pivot;
         int key_count;
         pl_aseprite_slice_key_t *keys;
-    }
-    pl_aseprite_slice_t;
+    } pl_aseprite_slice_t;
 
     typedef struct pl_aseprite_tileset_s
     {
@@ -151,8 +143,7 @@ extern "C"
         int tile_width, tile_height;
         int tile_count;
         unsigned char *pixels; /* RGBA8, tiles stacked vertically */
-    }
-    pl_aseprite_tileset_t;
+    } pl_aseprite_tileset_t;
 
     /* A parsed document.  Everything is owned and released by
      * pl_aseprite_unload. */
@@ -182,8 +173,7 @@ extern "C"
         int palette_count;
         Color *palette;
         int transparent_index; /* indexed sprites only */
-    }
-    pl_aseprite_t;
+    } pl_aseprite_t;
 
     /* --- Document ---------------------------------------------------------- */
 
@@ -229,8 +219,7 @@ extern "C"
         pl_aseprite_t doc;
         Texture2D texture; /* every frame, row by row, `columns` per row */
         int columns;
-    }
-    pl_aseprite_sprite_t;
+    } pl_aseprite_sprite_t;
 
     /* Loads a document and uploads its frames.  Needs a window (GL context). */
     bool pl_aseprite_sprite_load(pl_aseprite_sprite_t *sprite, const char *path);
@@ -273,8 +262,7 @@ extern "C"
         float speed;      /* playback rate, 1 = as authored                 */
         bool finished;    /* a non-looping tag reached its end; frame holds */
         bool looped;      /* a pass completed during the last update        */
-    }
-    pl_aseprite_anim_t;
+    } pl_aseprite_anim_t;
 
     /* Starts `tag` from its first frame (restarts if already playing). */
     void pl_aseprite_anim_play(pl_aseprite_anim_t *anim, const pl_aseprite_t *ase, int tag);

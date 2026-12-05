@@ -94,16 +94,14 @@ extern "C"
         int host_services_version;
         void *state; /* NULL if state_size 0   */
         size_t state_size;
-    }
-    pl_plugin_context_t;
+    } pl_plugin_context_t;
 
     /* "I need plugin `name`, at least `min_version`." */
     typedef struct pl_plugin_requirement_s
     {
         const char *name;
         int min_version;
-    }
-    pl_plugin_requirement_t;
+    } pl_plugin_requirement_t;
 
     typedef struct pl_plugin_desc_s
     {
@@ -123,15 +121,13 @@ extern "C"
         bool (*load)(const pl_plugin_context_t *context);
         void (*unload)(const pl_plugin_context_t *context);
         bool (*reload)(const pl_plugin_context_t *context);
-    }
-    pl_plugin_desc_t;
+    } pl_plugin_desc_t;
 
     typedef enum pl_plugin_source_e
     {
         PL_PLUGIN_SOURCE_STATIC = 0, /* compiled into the program             */
         PL_PLUGIN_SOURCE_LIBRARY     /* loaded from a shared library          */
-    }
-    pl_plugin_source_t;
+    } pl_plugin_source_t;
 
     typedef struct pl_plugin_s
     {
@@ -144,8 +140,7 @@ extern "C"
         bool is_started;
         int reload_count;
         pl_plugin_context_t context;
-    }
-    pl_plugin_t;
+    } pl_plugin_t;
 
     struct pl_plugin_registry_s
     {
@@ -157,8 +152,7 @@ extern "C"
         const void *host_services;
         int host_services_version;
         char error[PL_PLUGIN_ERROR_SIZE];
-    }
-    ;
+    };
 
     /* Empties the registry and records what every hook's context carries. */
     void pl_plugin_registry_init(pl_plugin_registry_t *registry, void *host,

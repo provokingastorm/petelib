@@ -92,8 +92,7 @@ extern "C"
         PL_BEHAVIOR_STATUS_SUCCEEDED,
         PL_BEHAVIOR_STATUS_FAILED,
         PL_BEHAVIOR_STATUS_INTERRUPTED /* only ever passed to exit callbacks  */
-    }
-    pl_behavior_status_t;
+    } pl_behavior_status_t;
 
     typedef enum pl_behavior_node_type_e
     {
@@ -104,8 +103,7 @@ extern "C"
         PL_BEHAVIOR_NODE_RANDOM,
         PL_BEHAVIOR_NODE_ONE_OFF_RANDOM,
         PL_BEHAVIOR_NODE_IMPULSE
-    }
-    pl_behavior_node_type_t;
+    } pl_behavior_node_type_t;
 
 /* Node flags. */
 #define PL_BEHAVIOR_FLAG_NONE 0u
@@ -137,8 +135,7 @@ extern "C"
         float max_run_seconds;      /* 0 = no limit; on timeout
                                        the node succeeds          */
         unsigned int flags;         /* PL_BEHAVIOR_FLAG_*         */
-    }
-    pl_behavior_node_config_t;
+    } pl_behavior_node_config_t;
 
     /* One node of the shared tree.  Treat as read only; use the functions. */
     typedef struct pl_behavior_node_s
@@ -149,32 +146,28 @@ extern "C"
         int children[PL_BEHAVIOR_MAX_CHILDREN];
         float child_weights[PL_BEHAVIOR_MAX_CHILDREN];
         int impulse_target; /* impulse nodes only        */
-    }
-    pl_behavior_node_t;
+    } pl_behavior_node_t;
 
     typedef struct pl_behavior_tree_s
     {
         pl_behavior_node_t nodes[PL_BEHAVIOR_MAX_NODES];
         int node_count;
         int root;
-    }
-    pl_behavior_tree_t;
+    } pl_behavior_tree_t;
 
     typedef enum pl_behavior_style_setting_e
     {
         PL_BEHAVIOR_STYLE_INHERIT, /* zero: ask the parent style             */
         PL_BEHAVIOR_STYLE_ENABLE,
         PL_BEHAVIOR_STYLE_DISABLE
-    }
-    pl_behavior_style_setting_t;
+    } pl_behavior_style_setting_t;
 
     /* Per character type customization.  Zero initialized = inherit all. */
     typedef struct pl_behavior_style_s
     {
         const struct pl_behavior_style_s *parent; /* may be NULL               */
         unsigned char settings[PL_BEHAVIOR_MAX_NODES];
-    }
-    pl_behavior_style_t;
+    } pl_behavior_style_t;
 
     /* What one actor remembers about one node. */
     typedef struct pl_behavior_node_state_s
@@ -187,8 +180,7 @@ extern "C"
         int active_child_slot;        /* position in the children list  */
         int sequence_slot;
         unsigned int one_off_used_mask; /* kept across runs on purpose    */
-    }
-    pl_behavior_node_state_t;
+    } pl_behavior_node_state_t;
 
     /* One AI controlled character. */
     typedef struct pl_behavior_actor_s
@@ -200,8 +192,7 @@ extern "C"
         float time_seconds;
         float stimulus_remaining_seconds[PL_BEHAVIOR_MAX_STIMULI];
         pl_behavior_node_state_t node_states[PL_BEHAVIOR_MAX_NODES];
-    }
-    pl_behavior_actor_t;
+    } pl_behavior_actor_t;
 
     /* ========================================================================== */
     /* Building a tree                                                            */

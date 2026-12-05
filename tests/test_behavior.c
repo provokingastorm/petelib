@@ -37,8 +37,7 @@ typedef struct test_enemy_s
     int one_off_counts[TEST_ONE_OFF_CHILD_COUNT];
     char order[16];
     int order_length;
-}
-test_enemy_t;
+} test_enemy_t;
 
 static void record(test_enemy_t *const enemy, const char letter)
 {
@@ -160,8 +159,7 @@ typedef struct combat_tree_s
     int attack;
     int flee;
     int idle;
-}
-combat_tree_t;
+} combat_tree_t;
 
 /*  root (priority)
  *    flee_impulse   -> flee, while a grenade is nearby

@@ -25,8 +25,7 @@ extern "C"
         unsigned int window_flags;
         bool audio_device;
         char title[PL_GAME_MODULE_TITLE_MAX];
-    }
-    pl_game_module_config_t;
+    } pl_game_module_config_t;
 
     typedef struct pl_game_module_api_s
     {
@@ -38,8 +37,7 @@ extern "C"
         bool (*frame)(void *state, float delta_seconds);
         void (*shutdown)(void *state);
         int (*exit_code)(const void *state);
-    }
-    pl_game_module_api_t;
+    } pl_game_module_api_t;
 
 #if defined(_WIN32)
 #define PL_GAME_MODULE_EXPORT __declspec(dllexport)

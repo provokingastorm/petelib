@@ -119,8 +119,7 @@ typedef enum view_e
     VIEW_BATTLE = 0,
     VIEW_MAP,
     VIEW_COUNT
-}
-view_t;
+} view_t;
 
 typedef enum action_e
 {
@@ -128,8 +127,7 @@ typedef enum action_e
     ACTION_ONE_SHOT, /* attack, hit, groove: back to idle when done     */
     ACTION_DEAD,     /* death played once, holds the last frame         */
     ACTION_PREVIEW   /* any tag from the browser, loops until you move  */
-}
-action_t;
+} action_t;
 
 typedef enum outfit_e
 {
@@ -137,8 +135,7 @@ typedef enum outfit_e
     OUTFIT_CROWN,
     OUTFIT_NO_SWORD,
     OUTFIT_COUNT
-}
-outfit_t;
+} outfit_t;
 
 static const char *const outfit_names[OUTFIT_COUNT] = { "sword", "crown", "no sword" };
 
@@ -149,8 +146,7 @@ typedef struct body_s
     float scale;
     bool loaded;
     char error[1100];
-}
-body_t;
+} body_t;
 
 typedef struct game_s
 {
@@ -167,8 +163,7 @@ typedef struct game_s
     char status[128];
     float status_time;
     pl_input_t input;
-}
-game_t;
+} game_t;
 
 /* Reads pivotX / pivotY from a Wargroove .meta file next to the .ase. */
 static Vector2 read_pivot(const char *const ase_path, const pl_aseprite_t *const doc)
@@ -603,8 +598,7 @@ typedef struct script_step_s
     int start;  /* first step (60 per second) */
     int length; /* steps the buttons are held */
     int buttons[3];
-}
-script_step_t;
+} script_step_t;
 
 #define HOLD(start, length, ...) { start, length, { __VA_ARGS__ } }
 

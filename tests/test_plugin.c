@@ -18,14 +18,12 @@ typedef struct test_host_s
     char log[64];
     int log_length;
     bool fail_load_of_b;
-}
-test_host_t;
+} test_host_t;
 
 typedef struct test_services_s
 {
     int (*add)(int a, int b);
-}
-test_services_t;
+} test_services_t;
 
 static int services_add(const int a, const int b)
 {
@@ -53,8 +51,7 @@ static void record(const pl_plugin_context_t *const context, const char letter)
 typedef struct test_api_s
 {
     int (*value)(void);
-}
-test_api_t;
+} test_api_t;
 
 static int value_a(void)
 {
@@ -80,8 +77,7 @@ typedef struct test_state_s
 {
     int loads;
     int sum;
-}
-test_state_t;
+} test_state_t;
 
 static bool load_a(const pl_plugin_context_t *const context)
 {

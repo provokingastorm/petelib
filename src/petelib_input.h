@@ -69,8 +69,7 @@ extern "C"
         int pad_buttons[PL_INPUT_MAX_PAD_BUTTONS]; /* GAMEPAD_BUTTON_*        */
         int pad_axis;                              /* GAMEPAD_AXIS_*, e.g. a trigger        */
         float pad_axis_threshold;                  /* > 0: the axis past this is "down"     */
-    }
-    pl_input_binding_t;
+    } pl_input_binding_t;
 
     typedef struct pl_input_config_s
     {
@@ -83,8 +82,7 @@ extern "C"
         float stick_deadzone;       /* smaller deflections are 0       */
         float stick_menu_threshold; /* a flick past this presses a     */
                                     /*   direction button              */
-    }
-    pl_input_config_t;
+    } pl_input_config_t;
 
     /* What the devices said this frame. */
     typedef struct pl_input_frame_s
@@ -92,8 +90,7 @@ extern "C"
         bool down[PL_INPUT_MAX_BUTTONS];
         bool from_pad[PL_INPUT_MAX_BUTTONS]; /* held on a gamepad, not keys  */
         Vector2 stick;                       /* 0 inside the deadzone        */
-    }
-    pl_input_frame_t;
+    } pl_input_frame_t;
 
     /* The virtual pad. */
     typedef struct pl_input_s
@@ -102,8 +99,7 @@ extern "C"
         bool held[PL_INPUT_MAX_BUTTONS];
         bool pressed[PL_INPUT_MAX_BUTTONS];
         bool using_gamepad;
-    }
-    pl_input_t;
+    } pl_input_t;
 
     /* Reads every device and applies it.  Once per rendered frame. */
     void pl_input_poll(pl_input_t *input, const pl_input_config_t *config);

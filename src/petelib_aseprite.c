@@ -67,15 +67,13 @@ typedef struct inflate_s
     size_t out_size;
     size_t out_pos;
     bool error;
-}
-inflate_t;
+} inflate_t;
 
 typedef struct huffman_s
 {
     short count[16];
     short symbol[288];
-}
-huffman_t;
+} huffman_t;
 
 static int inflate_bits(inflate_t *const s, const int need)
 {
@@ -488,8 +486,7 @@ typedef struct reader_s
     size_t size;
     size_t pos;
     bool ok;
-}
-reader_t;
+} reader_t;
 
 static bool reader_need(reader_t *const r, const size_t count)
 {
@@ -582,8 +579,7 @@ typedef struct cel_load_s
     unsigned int y_flip_mask;
     unsigned int diagonal_flip_mask;
     bool tilemap; /* pixels hold 32-bit tile entries, width/height in tiles */
-}
-cel_load_t;
+} cel_load_t;
 
 typedef struct loader_s
 {
@@ -596,8 +592,7 @@ typedef struct loader_s
     int bytes_per_pixel;
     int last_at_level[ASE_MAX_LEVELS];
     const char *error;
-}
-loader_t;
+} loader_t;
 
 static bool grow(void **const items, int *const capacity, const int needed,
                  const size_t item_size)

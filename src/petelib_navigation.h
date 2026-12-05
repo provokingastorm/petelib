@@ -21,8 +21,7 @@ extern "C"
     typedef struct pl_nav_grid_s
     {
         void *implementation;
-    }
-    pl_nav_grid_t;
+    } pl_nav_grid_t;
 
     typedef struct pl_navigation_api_s
     {
@@ -39,8 +38,7 @@ extern "C"
         int (*find_path)(pl_nav_grid_t *, Vector3 from, Vector3 to, Vector3 *out_points,
                          int max_points, bool *out_complete);
         int (*last_expansions)(const pl_nav_grid_t *);
-    }
-    pl_navigation_api_t;
+    } pl_navigation_api_t;
 
     /* Add this descriptor to a petelib plugin registry, start the registry, and
      * retrieve its API with pl_plugin_get_api(..., "navigation", 1). */

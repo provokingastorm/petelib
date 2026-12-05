@@ -209,8 +209,7 @@ pl_plugin_t *pl_plugin_add_static(pl_plugin_registry_t *const registry,
     return plugin;
 }
 
-pl_plugin_t *pl_plugin_add_library(pl_plugin_registry_t *const registry,
-                                   const char *const library_path, const bool hot_reload)
+pl_plugin_t *pl_plugin_add_library(pl_plugin_registry_t *const registry, const char *const library_path, const bool hot_reload)
 {
     pl_hot_module_t module;
     if (!pl_hot_module_load(&module, library_path, PL_PLUGIN_ENTRY_SYMBOL))
@@ -218,13 +217,16 @@ pl_plugin_t *pl_plugin_add_library(pl_plugin_registry_t *const registry,
         set_error(registry, "%s", pl_hot_module_get_last_error());
         return NULL;
     }
+
     const pl_plugin_desc_t *const desc = (const pl_plugin_desc_t *)module.api;
+
     pl_plugin_t *const plugin = check_desc(registry, desc) ? add_plugin(registry, desc) : NULL;
     if (plugin == NULL)
     {
         pl_hot_module_unload(&module);
         return NULL;
     }
+
     plugin->source = PL_PLUGIN_SOURCE_LIBRARY;
     plugin->hot_reload = hot_reload;
     plugin->module = module;
@@ -303,6 +305,7 @@ int pl_plugin_poll(pl_plugin_registry_t *const registry, int *const failures)
 {
     int reloaded = 0;
     int failed = 0;
+
     for (int index = 0; index < registry->plugin_count; ++index)
     {
         pl_plugin_t *const plugin = &registry->plugins[index];
@@ -311,6 +314,7 @@ int pl_plugin_poll(pl_plugin_registry_t *const registry, int *const failures)
         {
             continue;
         }
+
         const int load_count = plugin->module.load_count;
         if (!pl_hot_module_poll(&plugin->module))
         {
@@ -320,20 +324,24 @@ int pl_plugin_poll(pl_plugin_registry_t *const registry, int *const failures)
             }
             continue;
         }
+
         plugin->desc = (const pl_plugin_desc_t *)plugin->module.api;
         plugin->api = plugin->desc->api;
         plugin->reload_count += 1;
         reloaded += 1;
+
         if (plugin->desc->reload != NULL && !plugin->desc->reload(&plugin->context))
         {
             set_error(registry, "plugin '%s' failed to reload", plugin->name);
             failed += 1;
         }
     }
+
     if (failures != NULL)
     {
         *failures = failed;
     }
+
     return reloaded;
 }
 
@@ -343,6 +351,7 @@ void pl_plugin_stop_all(pl_plugin_registry_t *const registry)
     {
         stop_plugin(&registry->plugins[registry->start_order[slot]]);
     }
+
     for (int index = 0; index < registry->plugin_count; ++index)
     {
         pl_plugin_t *const plugin = &registry->plugins[index];
@@ -351,8 +360,8 @@ void pl_plugin_stop_all(pl_plugin_registry_t *const registry)
             pl_hot_module_unload(&plugin->module);
         }
     }
-    pl_plugin_registry_init(registry, registry->host, registry->host_services,
-                            registry->host_services_version);
+
+    pl_plugin_registry_init(registry, registry->host, registry->host_services, registry->host_services_version);
 }
 
 pl_plugin_t *pl_plugin_find(pl_plugin_registry_t *const registry, const char *const name)
@@ -361,19 +370,20 @@ pl_plugin_t *pl_plugin_find(pl_plugin_registry_t *const registry, const char *co
     return index >= 0 ? &registry->plugins[index] : NULL;
 }
 
-const void *pl_plugin_get_api(const pl_plugin_registry_t *const registry, const char *const name,
-                              const int min_version)
+const void *pl_plugin_get_api(const pl_plugin_registry_t *const registry, const char *const name, const int min_version)
 {
     const int index = find_index(registry, name);
     if (index < 0)
     {
         return NULL;
     }
+
     const pl_plugin_t *const plugin = &registry->plugins[index];
     if (!plugin->is_started || plugin->desc->version < min_version)
     {
         return NULL;
     }
+
     return plugin->api;
 }
 

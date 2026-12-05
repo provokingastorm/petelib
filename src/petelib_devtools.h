@@ -17,15 +17,13 @@ extern "C"
         PL_DEVTOOLS_MODE_NONE = 0,
         PL_DEVTOOLS_MODE_VERIFY,
         PL_DEVTOOLS_MODE_CAPTURE
-    }
-    pl_devtools_mode_t;
+    } pl_devtools_mode_t;
 
     typedef struct pl_devtools_args_s
     {
         pl_devtools_mode_t mode;
         int verify_target; /* zero-based; -1 means all targets */
-    }
-    pl_devtools_args_t;
+    } pl_devtools_args_t;
 
     /* Parse the shared --verify, optional project-specific target option, and
      * --capture DIR arguments. `target_option` may be NULL. `folder` is cleared

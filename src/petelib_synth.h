@@ -28,15 +28,13 @@ extern "C"
         PL_SYNTH_OSCILLATOR_SAW,
         PL_SYNTH_OSCILLATOR_TRIANGLE,
         PL_SYNTH_OSCILLATOR_NOISE
-    }
-    pl_synth_oscillator_t;
+    } pl_synth_oscillator_t;
 
     typedef enum pl_synth_envelope_e
     {
         PL_SYNTH_ENVELOPE_DECAY = 0,
         PL_SYNTH_ENVELOPE_HOLD
-    }
-    pl_synth_envelope_t;
+    } pl_synth_envelope_t;
 
     typedef struct pl_synth_voice_s
     {
@@ -55,8 +53,7 @@ extern "C"
         float curve;
         float vibrato_rate;
         float vibrato_depth;
-    }
-    pl_synth_voice_t;
+    } pl_synth_voice_t;
 
     /* Set once before rendering a game's recipes to retain reproducible noise. */
     void pl_synth_set_noise_seed(unsigned int seed);

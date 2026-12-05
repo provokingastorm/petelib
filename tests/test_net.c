@@ -120,8 +120,7 @@ typedef struct sent_s
     int count;
     int sizes[16];
     unsigned char data[16][PL_PACKET_MAX_DATAGRAM];
-}
-sent_t;
+} sent_t;
 
 static void record_send(const unsigned char *const data, const int size, void *const user)
 {

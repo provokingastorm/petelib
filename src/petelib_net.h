@@ -34,15 +34,13 @@ extern "C"
     {
         unsigned int host;
         unsigned short port;
-    }
-    pl_net_address_t;
+    } pl_net_address_t;
 
     typedef struct pl_net_socket_s
     {
         unsigned long long handle;
         bool open;
-    }
-    pl_net_socket_t;
+    } pl_net_socket_t;
 
     /* Opens a non-blocking UDP socket bound to `port` on every interface
      * (0 = let the system pick one), with 1 MB send and receive buffers so a
