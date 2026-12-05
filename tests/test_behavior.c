@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "petelib_behavior.h"
+#include "petelib.h"
 
 #define TEST_DELTA_SECONDS 0.1f
 #define TEST_STIMULUS_DAMAGED 0
@@ -22,17 +22,6 @@
 
 static int checks_run = 0;
 static int checks_failed = 0;
-
-#define CHECK(condition)                                                                           \
-    do                                                                                             \
-    {                                                                                              \
-        checks_run += 1;                                                                           \
-        if (!(condition))                                                                          \
-        {                                                                                          \
-            checks_failed += 1;                                                                    \
-            printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #condition);                        \
-        }                                                                                          \
-    } while (0)
 
 /* Fake "enemy" the callbacks read and write. */
 typedef struct test_enemy_s

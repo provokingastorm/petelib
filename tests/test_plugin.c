@@ -7,21 +7,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "petelib_plugin.h"
+#include "petelib.h"
 
 static int checks_run = 0;
 static int checks_failed = 0;
-
-#define CHECK(condition)                                                                           \
-    do                                                                                             \
-    {                                                                                              \
-        checks_run += 1;                                                                           \
-        if (!(condition))                                                                          \
-        {                                                                                          \
-            checks_failed += 1;                                                                    \
-            printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #condition);                        \
-        }                                                                                          \
-    } while (0)
 
 /* The host: a log of hook calls, plus a services table. */
 typedef struct test_host_s
@@ -225,11 +214,8 @@ static pl_plugin_registry_t registry;
 
 static void test_order_state_and_lookup(void)
 {
-    test_host_t host =
-    {
-        0
-    }
-    ;
+    test_host_t host = { 0 };
+
     pl_plugin_registry_init(&registry, &host, &services, 1);
 
     /* Added out of order: B must still start after A. */
@@ -257,11 +243,7 @@ static void test_order_state_and_lookup(void)
 
 static void test_requirement_failures(void)
 {
-    test_host_t host =
-    {
-        0
-    }
-    ;
+    test_host_t host = { 0 };
 
     pl_plugin_registry_init(&registry, &host, NULL, 0);
     CHECK(pl_plugin_add_static(&registry, &desc_wrong_abi) == NULL);
@@ -288,11 +270,8 @@ static void test_requirement_failures(void)
 
 static void test_failed_load_unwinds(void)
 {
-    test_host_t host =
-    {
-        0
-    }
-    ;
+    test_host_t host = { 0 };
+
     host.fail_load_of_b = true;
     pl_plugin_registry_init(&registry, &host, &services, 1);
     CHECK(pl_plugin_add_static(&registry, &desc_a) != NULL);
@@ -307,11 +286,8 @@ static void test_failed_load_unwinds(void)
 
 static void test_missing_library(void)
 {
-    test_host_t host =
-    {
-        0
-    }
-    ;
+    test_host_t host = { 0 };
+
     pl_plugin_registry_init(&registry, &host, NULL, 0);
     CHECK(pl_plugin_add_library(&registry, "no_such_plugin_library.dll", true) == NULL);
     CHECK(strstr(pl_plugin_get_error(&registry), "not found") != NULL);

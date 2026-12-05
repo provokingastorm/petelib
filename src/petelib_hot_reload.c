@@ -200,6 +200,7 @@ static bool load_current_build(pl_hot_module_t *const module, const long long wr
         set_error("library path too long", module->source_path);
         return false;
     }
+
     if (!copy_file(module->source_path, copy_path))
     {
         set_error("could not copy library", copy_path);
@@ -214,8 +215,8 @@ static bool load_current_build(pl_hot_module_t *const module, const long long wr
         return false;
     }
 
-    const pl_hot_module_entry_fn entry =
-        (pl_hot_module_entry_fn)(size_t)find_symbol(handle, module->entry_symbol);
+    const pl_hot_module_entry_fn entry = (pl_hot_module_entry_fn)(size_t)find_symbol(handle, module->entry_symbol);
+
     const void *const api = (entry != NULL) ? entry() : NULL;
     if (api == NULL)
     {
@@ -224,8 +225,10 @@ static bool load_current_build(pl_hot_module_t *const module, const long long wr
         remove(copy_path);
         return false;
     }
-    if (module->handle != NULL && module->accept != NULL &&
-        !module->accept(api, module->accept_user))
+
+    if (module->handle != NULL 
+        && module->accept != NULL 
+        && !module->accept(api, module->accept_user))
     {
         set_error("new build rejected", module->source_path);
         close_library(handle);
@@ -260,12 +263,13 @@ bool pl_hot_module_load(pl_hot_module_t *const module, const char *const library
 {
     memset(module, 0, sizeof(*module));
 
-    const int path_length =
-        snprintf(module->source_path, sizeof(module->source_path), "%s", library_path);
-    const int symbol_length =
-        snprintf(module->entry_symbol, sizeof(module->entry_symbol), "%s", entry_symbol);
-    if (path_length <= 0 || (size_t)path_length >= sizeof(module->source_path) ||
-        symbol_length <= 0 || (size_t)symbol_length >= sizeof(module->entry_symbol))
+    const int path_length = snprintf(module->source_path, sizeof(module->source_path), "%s", library_path);
+    const int symbol_length = snprintf(module->entry_symbol, sizeof(module->entry_symbol), "%s", entry_symbol);
+
+    if (path_length <= 0 
+        || (size_t)path_length >= sizeof(module->source_path) 
+        || symbol_length <= 0 
+        || (size_t)symbol_length >= sizeof(module->entry_symbol))
     {
         set_error("library path or entry symbol too long", library_path);
         return false;
@@ -277,11 +281,11 @@ bool pl_hot_module_load(pl_hot_module_t *const module, const char *const library
         set_error("library not found", module->source_path);
         return false;
     }
+
     return load_current_build(module, write_time);
 }
 
-void pl_hot_module_set_accept(pl_hot_module_t *const module, const pl_hot_module_accept_fn accept,
-                              void *const user)
+void pl_hot_module_set_accept(pl_hot_module_t *const module, const pl_hot_module_accept_fn accept, void *const user)
 {
     module->accept = accept;
     module->accept_user = user;
@@ -333,6 +337,7 @@ void pl_hot_module_unload(pl_hot_module_t *const module)
         close_library(module->handle);
         remove(module->loaded_path);
     }
+
     module->handle = NULL;
     module->api = NULL;
 }

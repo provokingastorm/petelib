@@ -240,11 +240,8 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
         return false;
     }
 
-    unsigned char marks[PL_PLUGIN_MAX] =
-    {
-        0
-    }
-    ;
+    unsigned char marks[PL_PLUGIN_MAX] = { 0 };
+
     int order_count = 0;
     for (int index = 0; index < registry->plugin_count; ++index)
     {
@@ -265,6 +262,7 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
         context->host_services_version = registry->host_services_version;
         context->state_size = desc->state_size;
         context->state = NULL;
+
         if (desc->state_size > 0)
         {
             context->state = calloc(1, desc->state_size);
@@ -273,6 +271,7 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
                 set_error(registry, "out of memory for plugin '%s' state", plugin->name);
             }
         }
+
         /* Started before load so the plugin can find itself and its
          * requirements with pl_plugin_get_api. */
         plugin->is_started = context->state != NULL || desc->state_size == 0;
@@ -281,6 +280,7 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
             set_error(registry, "plugin '%s' failed to load", plugin->name);
             plugin->is_started = false;
         }
+
         if (!plugin->is_started)
         {
             free(context->state);

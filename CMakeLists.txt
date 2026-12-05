@@ -32,6 +32,7 @@ if (NOT TARGET raylib)
 endif()
 
 add_library(petelib STATIC
+    src/petelib_aseprite.c
     src/petelib_behavior.c
     src/petelib_devtools.c
     src/petelib_hot_reload.c
@@ -44,6 +45,7 @@ add_library(petelib STATIC
     src/petelib_synth.c
     src/petelib_text.c
     src/petelib.h
+    src/petelib_aseprite.h
     src/petelib_behavior.h
     src/petelib_devtools.h
     src/petelib_game_module.h
@@ -61,6 +63,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
     PREFIX "Header Files"
     FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game_module.h"
@@ -73,6 +76,9 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_text.h"
 )
+
+# Users (and the tests) include the module headers by name.
+target_include_directories(petelib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # raylib is PUBLIC: petelib's header exposes raylib types (Vector2, Color).
 target_link_libraries(petelib PUBLIC raylib)
@@ -195,4 +201,46 @@ if (PETELIB_BUILD_TESTS)
     endif()
 
     add_test(NAME petelib_input COMMAND petelib_test_input)
+
+    # Aseprite importer.  The checks build their own .ase files in memory;
+    # the real-file checks and the demo use Mercia from a Wargroove install.
+    set(PETELIB_MERCIA_DIR
+        "C:/Program Files (x86)/Steam/steamapps/common/Wargroove/modpacker_bin/original_assets/image/units/commanders/mercia"
+        CACHE PATH "Folder holding battle_mercia.ase and map_mercia.ase (empty skips those checks)")
+
+    add_executable(petelib_test_aseprite tests/test_aseprite.c)
+    target_link_libraries(petelib_test_aseprite PRIVATE petelib)
+    set_target_properties(petelib_test_aseprite PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+    )
+    if (MSVC)
+        target_compile_options(petelib_test_aseprite PRIVATE /W4)
+    else()
+        target_compile_options(petelib_test_aseprite PRIVATE
+            -Wall -Wextra -Wpedantic)
+    endif()
+
+    if (EXISTS "${PETELIB_MERCIA_DIR}/map_mercia.ase")
+        add_test(NAME petelib_aseprite
+                 COMMAND petelib_test_aseprite "${PETELIB_MERCIA_DIR}")
+    else()
+        add_test(NAME petelib_aseprite COMMAND petelib_test_aseprite)
+    endif()
+
+    # Playable Mercia: every animation comes from the .ase tags.
+    add_executable(petelib_aseprite_mercia_demo tests/aseprite_mercia_demo.c)
+    target_link_libraries(petelib_aseprite_mercia_demo PRIVATE petelib)
+    target_compile_definitions(petelib_aseprite_mercia_demo PRIVATE
+        "PL_MERCIA_DIR=\"${PETELIB_MERCIA_DIR}\"")
+    set_target_properties(petelib_aseprite_mercia_demo PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+    )
+    if (MSVC)
+        target_compile_options(petelib_aseprite_mercia_demo PRIVATE /W4)
+    else()
+        target_compile_options(petelib_aseprite_mercia_demo PRIVATE
+            -Wall -Wextra -Wpedantic)
+    endif()
 endif()

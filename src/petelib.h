@@ -19,6 +19,7 @@
  *   petelib_plugin.h      subsystems as static or shared library plugins
  *   petelib_net.h         UDP sockets, packet helpers, and a headless clock
  *   petelib_input.h       keyboard + gamepads -> one virtual pad
+ *   petelib_aseprite.h    Aseprite (.ase) loader, sprite atlas and tag player
  *
  * Conventions (same as the games)
  *   - Every public identifier is snake_case with a `pl_` prefix.
@@ -30,6 +31,8 @@
 #ifndef PETELIB_H
 #define PETELIB_H
 
+#include <stdio.h>
+
 #include "petelib_synth.h"
 #include "petelib_math.h"
 #include "petelib_navigation.h"
@@ -40,5 +43,18 @@
 #include "petelib_plugin.h"
 #include "petelib_net.h"
 #include "petelib_input.h"
+#include "petelib_aseprite.h"
+
+/* Test check helper. The caller supplies checks_run and checks_failed counters. */
+#define CHECK(condition)                                                           \
+    do                                                                             \
+    {                                                                              \
+        checks_run += 1;                                                           \
+        if (!(condition))                                                          \
+        {                                                                          \
+            checks_failed += 1;                                                    \
+            printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #condition);            \
+        }                                                                          \
+    } while (0)
 
 #endif /* PETELIB_H */

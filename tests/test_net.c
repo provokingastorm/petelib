@@ -9,24 +9,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "petelib_net.h"
+#include "petelib.h"
 
 #define TEST_PORT 47391
 #define TEST_WAIT_SECONDS 2.0
 
 static int checks_run = 0;
 static int checks_failed = 0;
-
-#define CHECK(condition)                                                                           \
-    do                                                                                             \
-    {                                                                                              \
-        checks_run += 1;                                                                           \
-        if (!(condition))                                                                          \
-        {                                                                                          \
-            checks_failed += 1;                                                                    \
-            printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #condition);                        \
-        }                                                                                          \
-    } while (0)
 
 static bool near(const float a, const float b, const float tolerance)
 {
