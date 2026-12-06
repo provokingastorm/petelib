@@ -43,7 +43,7 @@ add_library(petelib STATIC
     src/petelib_packet.c
     src/petelib_plugin.c
     src/petelib_synth.c
-    src/petelib_text.c
+    src/petelib_ui.c
     src/petelib.h
     src/petelib_aseprite.h
     src/petelib_behavior.h
@@ -56,7 +56,7 @@ add_library(petelib STATIC
     src/petelib_net.h
     src/petelib_plugin.h
     src/petelib_synth.h
-    src/petelib_text.h
+    src/petelib_ui.h
 )
 
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -74,7 +74,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_text.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui.h"
 )
 
 # Users (and the tests) include the module headers by name.

@@ -1,13 +1,14 @@
 /*
- * petelib_text.h
+ * petelib_ui.h
  * ----------------------------------------------------------------------------
- * Text drawing with a drop shadow, plus centered and right aligned variants.
+ * UI drawing helpers.  Text with a drop shadow, plus centered and right
+ * aligned variants.
  * Uses raylib's default font.
  * ----------------------------------------------------------------------------
  */
 
-#ifndef PETELIB_TEXT_H
-#define PETELIB_TEXT_H
+#ifndef PETELIB_UI_H
+#define PETELIB_UI_H
 
 #include "raylib.h"
 
@@ -32,4 +33,4 @@ extern "C"
 }
 #endif
 
-#endif /* PETELIB_TEXT_H */
+#endif /* PETELIB_UI_H */

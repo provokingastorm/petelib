@@ -37,7 +37,7 @@
 #include "petelib_aseprite.h"
 #include "petelib_devtools.h"
 #include "petelib_input.h"
-#include "petelib_text.h"
+#include "petelib_ui.h"
 
 #ifndef PL_MERCIA_DIR
 #define PL_MERCIA_DIR "C:/Program Files (x86)/Steam/steamapps/common/Wargroove/modpacker_bin/original_assets/image/units/commanders/mercia"
