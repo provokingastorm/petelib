@@ -13,6 +13,7 @@
  *   petelib_navigation.h  generic grid navigation and A* plugin
  *   petelib_ui.h          UI drawing: shadowed / aligned text
  *   petelib_behavior.h    Halo 2 style behavior trees
+ *   petelib_console.h     in-game command prompt and history
  *   petelib_devtools.h    shared CLI and screenshot helpers
  *   petelib_hot_reload.h  reloading game code from a shared library
  *   petelib_game_module.h common hot-reload game module interface
@@ -38,6 +39,7 @@
 #include "petelib_navigation.h"
 #include "petelib_ui.h"
 #include "petelib_behavior.h"
+#include "petelib_console.h"
 #include "petelib_devtools.h"
 #include "petelib_hot_reload.h"
 #include "petelib_plugin.h"

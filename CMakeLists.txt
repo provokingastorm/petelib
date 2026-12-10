@@ -34,6 +34,7 @@ endif()
 add_library(petelib STATIC
     src/petelib_aseprite.c
     src/petelib_behavior.c
+    src/petelib_console.c
     src/petelib_devtools.c
     src/petelib_hot_reload.c
     src/petelib_input.c
@@ -47,6 +48,7 @@ add_library(petelib STATIC
     src/petelib.h
     src/petelib_aseprite.h
     src/petelib_behavior.h
+    src/petelib_console.h
     src/petelib_devtools.h
     src/petelib_game_module.h
     src/petelib_hot_reload.h
@@ -65,6 +67,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game_module.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_hot_reload.h"
