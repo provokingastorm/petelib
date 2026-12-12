@@ -406,8 +406,8 @@ static void test_rgba_document(void)
     printf("rgba document\n");
     buffer_t b;
     build_rgba_doc(&b);
-    pl_aseprite_t ase;
-    CHECK(pl_aseprite_load_from_memory(&ase, b.data, b.size));
+    plib_aseprite_t ase;
+    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
 
     CHECK(ase.width == 4 && ase.height == 2 && ase.color_depth == 32);
     CHECK(ase.frame_count == 3);
@@ -415,28 +415,28 @@ static void test_rgba_document(void)
     CHECK(ase.frames[1].duration_ms == 200);
     CHECK(ase.frames[2].duration_ms == 50);
     CHECK(ase.layer_count == 5);
-    CHECK(pl_aseprite_find_layer(&ase, "top") == 1);
+    CHECK(plib_aseprite_find_layer(&ase, "top") == 1);
     CHECK(ase.layers[1].opacity == 128);
     CHECK(ase.layers[4].parent == 3);
-    CHECK(ase.layers[3].type == PL_ASEPRITE_LAYER_GROUP);
-    CHECK(pl_aseprite_layer_shown(&ase, 0));
-    CHECK(!pl_aseprite_layer_shown(&ase, 2));
-    CHECK(!pl_aseprite_layer_shown(&ase, 4)); /* its group is hidden */
+    CHECK(ase.layers[3].type == PLIB_ASEPRITE_LAYER_GROUP);
+    CHECK(plib_aseprite_layer_shown(&ase, 0));
+    CHECK(!plib_aseprite_layer_shown(&ase, 2));
+    CHECK(!plib_aseprite_layer_shown(&ase, 4)); /* its group is hidden */
 
     CHECK(ase.tag_count == 5);
-    CHECK(pl_aseprite_find_tag(&ase, "bounce") == 2);
-    CHECK(pl_aseprite_find_tag(&ase, "nope") == PL_ASEPRITE_NO_TAG);
-    CHECK(ase.tags[2].direction == PL_ASEPRITE_PING_PONG && ase.tags[2].repeat == 2);
+    CHECK(plib_aseprite_find_tag(&ase, "bounce") == 2);
+    CHECK(plib_aseprite_find_tag(&ase, "nope") == PLIB_ASEPRITE_NO_TAG);
+    CHECK(ase.tags[2].direction == PLIB_ASEPRITE_PING_PONG && ase.tags[2].repeat == 2);
     CHECK(ase.tags[0].color.r == 10 && ase.tags[0].color.b == 30);
 
-    const int feet = pl_aseprite_find_slice(&ase, "feet");
+    const int feet = plib_aseprite_find_slice(&ase, "feet");
     CHECK(feet == 0);
-    const pl_aseprite_slice_key_t *const key = pl_aseprite_slice_at(&ase, feet, 2);
+    const plib_aseprite_slice_key_t *const key = plib_aseprite_slice_at(&ase, feet, 2);
     CHECK(key != NULL && key->bounds.x == 1.0f && key->bounds.width == 2.0f);
     CHECK(key != NULL && ase.slices[0].has_pivot && key->pivot.x == 1.0f);
 
     /* Frame 0: red, then blue / green at half opacity on (1,0) and (2,0). */
-    Image image = pl_aseprite_frame_image(&ase, 0);
+    Image image = plib_aseprite_frame_image(&ase, 0);
     CHECK(image.width == 4 && image.height == 2);
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 1, 0, 127, 0, 128, 255));
@@ -447,31 +447,31 @@ static void test_rgba_document(void)
     /* Frame 1: bg is linked; top is clipped on the left, so only green
      * lands, at (0,1). */
     CHECK(ase.frames[1].cel_count == 2);
-    image = pl_aseprite_frame_image(&ase, 1);
+    image = plib_aseprite_frame_image(&ase, 1);
     CHECK(pixel_is(image, 0, 1, 127, 128, 0, 255));
     CHECK(pixel_is(image, 1, 1, 255, 0, 0, 255));
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
     UnloadImage(image);
 
     /* Frame 2: z-index -1 puts top under the opaque bg. */
-    image = pl_aseprite_frame_image(&ase, 2);
+    image = plib_aseprite_frame_image(&ase, 2);
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 1, 0, 255, 0, 0, 255));
     UnloadImage(image);
 
     /* Toggling a layer's eye changes what renders. */
     ase.layers[2].visible = true;
-    image = pl_aseprite_frame_image(&ase, 0);
+    image = plib_aseprite_frame_image(&ase, 0);
     CHECK(pixel_is(image, 0, 0, 255, 255, 255, 255));
     UnloadImage(image);
     ase.layers[2].visible = false;
 
     /* The atlas holds the same pixels as the single frames. */
-    Image atlas = pl_aseprite_atlas_image(&ase, 2);
+    Image atlas = plib_aseprite_atlas_image(&ase, 2);
     CHECK(atlas.width == 2 * (4 + 2) && atlas.height == 2 * (2 + 2));
     for (int frame = 0; frame < ase.frame_count; ++frame)
     {
-        image = pl_aseprite_frame_image(&ase, frame);
+        image = plib_aseprite_frame_image(&ase, frame);
         const int ox = (frame % 2) * 6 + 1;
         const int oy = (frame / 2) * 4 + 1;
         bool same = true;
@@ -485,9 +485,9 @@ static void test_rgba_document(void)
     CHECK(pixel_at(atlas, 0, 0)[3] == 0); /* padding stays transparent */
     UnloadImage(atlas);
 
-    pl_aseprite_unload(&ase);
+    plib_aseprite_unload(&ase);
     CHECK(ase.frame_count == 0 && ase.cels == NULL);
-    pl_aseprite_unload(&ase); /* twice is fine */
+    plib_aseprite_unload(&ase); /* twice is fine */
     free(b.data);
 }
 
@@ -513,19 +513,19 @@ static void test_indexed_and_grayscale(void)
     end_frame(&b);
     finish_file(&b);
 
-    pl_aseprite_t ase;
-    CHECK(pl_aseprite_load_from_memory(&ase, b.data, b.size));
+    plib_aseprite_t ase;
+    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
     CHECK(ase.color_depth == 8 && ase.palette_count == 3);
     CHECK(ase.frames[0].duration_ms == 100);
-    Image image = pl_aseprite_frame_image(&ase, 0);
+    Image image = plib_aseprite_frame_image(&ase, 0);
     CHECK(pixel_is(image, 0, 0, 255, 255, 0, 255)); /* ink index 1             */
     CHECK(pixel_is(image, 1, 0, 0, 255, 255, 255)); /* ink index 0: see-through */
     UnloadImage(image);
     ase.layers[1].visible = false;
-    image = pl_aseprite_frame_image(&ase, 0);
+    image = plib_aseprite_frame_image(&ase, 0);
     CHECK(pixel_is(image, 0, 0, 9, 9, 9, 255)); /* index 0 opaque on background */
     UnloadImage(image);
-    pl_aseprite_unload(&ase);
+    plib_aseprite_unload(&ase);
     free(b.data);
 
     write_header(&b, 1, 1, 1, 16, 0);
@@ -537,11 +537,11 @@ static void test_indexed_and_grayscale(void)
     }
     end_frame(&b);
     finish_file(&b);
-    CHECK(pl_aseprite_load_from_memory(&ase, b.data, b.size));
-    image = pl_aseprite_frame_image(&ase, 0);
+    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
+    image = plib_aseprite_frame_image(&ase, 0);
     CHECK(pixel_is(image, 0, 0, 200, 200, 200, 255));
     UnloadImage(image);
-    pl_aseprite_unload(&ase);
+    plib_aseprite_unload(&ase);
     free(b.data);
 }
 
@@ -603,11 +603,11 @@ static void test_tilemap(void)
     end_frame(&b);
     finish_file(&b);
 
-    pl_aseprite_t ase;
-    CHECK(pl_aseprite_load_from_memory(&ase, b.data, b.size));
+    plib_aseprite_t ase;
+    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
     CHECK(ase.tileset_count == 1 && ase.tilesets[0].tile_count == 2);
-    CHECK(ase.layers[0].type == PL_ASEPRITE_LAYER_TILEMAP);
-    Image image = pl_aseprite_frame_image(&ase, 0);
+    CHECK(ase.layers[0].type == PLIB_ASEPRITE_LAYER_TILEMAP);
+    Image image = plib_aseprite_frame_image(&ase, 0);
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 1, 0, 0, 255, 0, 255));
     CHECK(pixel_is(image, 1, 1, 255, 255, 255, 255));
@@ -615,7 +615,7 @@ static void test_tilemap(void)
     CHECK(pixel_is(image, 3, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 2, 1, 255, 255, 255, 255));
     UnloadImage(image);
-    pl_aseprite_unload(&ase);
+    plib_aseprite_unload(&ase);
     free(b.data);
 }
 
@@ -624,20 +624,20 @@ static void test_corrupt_input(void)
     printf("corrupt input\n");
     buffer_t b;
     build_rgba_doc(&b);
-    pl_aseprite_t ase;
+    plib_aseprite_t ase;
 
-    CHECK(!pl_aseprite_load_from_memory(&ase, b.data, 100));
+    CHECK(!plib_aseprite_load_from_memory(&ase, b.data, 100));
     CHECK(ase.frame_count == 0 && ase.frames == NULL);
 
-    CHECK(!pl_aseprite_load_from_memory(&ase, b.data, b.size - 7));
+    CHECK(!plib_aseprite_load_from_memory(&ase, b.data, b.size - 7));
     CHECK(ase.cels == NULL);
 
-    CHECK(!pl_aseprite_load_from_memory(&ase, NULL, 0));
+    CHECK(!plib_aseprite_load_from_memory(&ase, NULL, 0));
 
     unsigned char *const copy = (unsigned char *)malloc(b.size);
     memcpy(copy, b.data, b.size);
     copy[4] ^= 0xFF; /* header magic */
-    CHECK(!pl_aseprite_load_from_memory(&ase, copy, b.size));
+    CHECK(!plib_aseprite_load_from_memory(&ase, copy, b.size));
 
     /* Damage the fixed Huffman stream of frame 0's "top" cel. */
     memcpy(copy, b.data, b.size);
@@ -651,7 +651,7 @@ static void test_corrupt_input(void)
             break;
         }
     }
-    CHECK(!pl_aseprite_load_from_memory(&ase, copy, b.size));
+    CHECK(!plib_aseprite_load_from_memory(&ase, copy, b.size));
     CHECK(ase.layers == NULL);
 
     free(copy);
@@ -667,104 +667,104 @@ static void test_player(void)
     printf("tag player\n");
     buffer_t b;
     build_rgba_doc(&b);
-    pl_aseprite_t ase;
-    CHECK(pl_aseprite_load_from_memory(&ase, b.data, b.size));
+    plib_aseprite_t ase;
+    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
     free(b.data);
     /* Frame durations: 100, 200, 50 ms. */
 
-    pl_aseprite_anim_t anim;
-    pl_aseprite_anim_play(&anim, &ase, pl_aseprite_find_tag(&ase, "all"));
+    plib_aseprite_anim_t anim;
+    plib_aseprite_anim_play(&anim, &ase, plib_aseprite_find_tag(&ase, "all"));
     CHECK(anim.frame == 0 && !anim.finished);
-    pl_aseprite_anim_update(&anim, &ase, 0.099f);
+    plib_aseprite_anim_update(&anim, &ase, 0.099f);
     CHECK(anim.frame == 0);
-    pl_aseprite_anim_update(&anim, &ase, 0.002f);
+    plib_aseprite_anim_update(&anim, &ase, 0.002f);
     CHECK(anim.frame == 1);
-    pl_aseprite_anim_update(&anim, &ase, 0.200f);
+    plib_aseprite_anim_update(&anim, &ase, 0.200f);
     CHECK(anim.frame == 2);
-    pl_aseprite_anim_update(&anim, &ase, 0.050f);
+    plib_aseprite_anim_update(&anim, &ase, 0.050f);
     CHECK(anim.frame == 0 && anim.looped && anim.pass == 1 && !anim.finished);
-    pl_aseprite_anim_update(&anim, &ase, 0.001f);
+    plib_aseprite_anim_update(&anim, &ase, 0.001f);
     CHECK(!anim.looped);
 
     /* A big step skips whole loops: 3.5 loops of 350 ms + 120 ms. */
-    pl_aseprite_anim_play(&anim, &ase, 0);
-    pl_aseprite_anim_update(&anim, &ase, 0.350f * 3.0f + 0.120f);
+    plib_aseprite_anim_play(&anim, &ase, 0);
+    plib_aseprite_anim_update(&anim, &ase, 0.350f * 3.0f + 0.120f);
     CHECK(anim.frame == 1 && anim.pass == 3);
 
     /* Speed scales time. */
-    pl_aseprite_anim_play(&anim, &ase, 0);
+    plib_aseprite_anim_play(&anim, &ase, 0);
     anim.speed = 2.0f;
-    pl_aseprite_anim_update(&anim, &ase, 0.051f);
+    plib_aseprite_anim_update(&anim, &ase, 0.051f);
     CHECK(anim.frame == 1);
 
     /* Reverse starts at the end. */
-    pl_aseprite_anim_play(&anim, &ase, pl_aseprite_find_tag(&ase, "back"));
+    plib_aseprite_anim_play(&anim, &ase, plib_aseprite_find_tag(&ase, "back"));
     CHECK(anim.frame == 2);
-    pl_aseprite_anim_update(&anim, &ase, 0.051f);
+    plib_aseprite_anim_update(&anim, &ase, 0.051f);
     CHECK(anim.frame == 1);
-    pl_aseprite_anim_update(&anim, &ase, 0.200f + 0.100f);
+    plib_aseprite_anim_update(&anim, &ase, 0.200f + 0.100f);
     CHECK(anim.frame == 2 && anim.pass == 1);
 
     /* Ping-pong, repeat 2: 0 1 2 1 0 then stop on 0. */
-    pl_aseprite_anim_play(&anim, &ase, pl_aseprite_find_tag(&ase, "bounce"));
+    plib_aseprite_anim_play(&anim, &ase, plib_aseprite_find_tag(&ase, "bounce"));
     const int expected[] = { 0, 1, 2, 1, 0 };
     bool sequence_ok = true;
     for (int i = 0; i < 5; ++i)
     {
         sequence_ok = sequence_ok && anim.frame == expected[i] && !anim.finished;
-        pl_aseprite_anim_update(&anim, &ase,
+        plib_aseprite_anim_update(&anim, &ase,
                                 (float)ase.frames[anim.frame].duration_ms / 1000.0f + 0.0001f);
     }
     CHECK(sequence_ok);
     CHECK(anim.finished && anim.frame == 0);
-    pl_aseprite_anim_update(&anim, &ase, 10.0f);
+    plib_aseprite_anim_update(&anim, &ase, 10.0f);
     CHECK(anim.frame == 0 && anim.finished);
-    CHECK(pl_aseprite_anim_progress(&anim, &ase) == 1.0f);
+    CHECK(plib_aseprite_anim_progress(&anim, &ase) == 1.0f);
 
     /* Ping-pong reverse loops forever: 2 1 0 1 2 1 ... */
-    pl_aseprite_anim_play(&anim, &ase, pl_aseprite_find_tag(&ase, "bounce_back"));
+    plib_aseprite_anim_play(&anim, &ase, plib_aseprite_find_tag(&ase, "bounce_back"));
     CHECK(anim.frame == 2);
-    pl_aseprite_anim_update(&anim, &ase, 0.0501f);
+    plib_aseprite_anim_update(&anim, &ase, 0.0501f);
     CHECK(anim.frame == 1);
-    pl_aseprite_anim_update(&anim, &ase, 0.2001f);
+    plib_aseprite_anim_update(&anim, &ase, 0.2001f);
     CHECK(anim.frame == 0);
-    pl_aseprite_anim_update(&anim, &ase, 0.1001f);
+    plib_aseprite_anim_update(&anim, &ase, 0.1001f);
     CHECK(anim.frame == 1 && anim.pass == 1);
 
     /* Single-frame one-shot. */
-    pl_aseprite_anim_play(&anim, &ase, pl_aseprite_find_tag(&ase, "once"));
+    plib_aseprite_anim_play(&anim, &ase, plib_aseprite_find_tag(&ase, "once"));
     CHECK(anim.frame == 1);
-    pl_aseprite_anim_update(&anim, &ase, 0.199f);
+    plib_aseprite_anim_update(&anim, &ase, 0.199f);
     CHECK(!anim.finished);
-    pl_aseprite_anim_update(&anim, &ase, 0.002f);
+    plib_aseprite_anim_update(&anim, &ase, 0.002f);
     CHECK(anim.finished && anim.frame == 1);
 
     /* Forcing a looping tag to play once. */
-    pl_aseprite_anim_play(&anim, &ase, 0);
+    plib_aseprite_anim_play(&anim, &ase, 0);
     anim.repeat = 1;
-    pl_aseprite_anim_update(&anim, &ase, 1.0f);
+    plib_aseprite_anim_update(&anim, &ase, 1.0f);
     CHECK(anim.finished && anim.frame == 2);
 
     /* set does not restart the running tag, play does. */
     memset(&anim, 0, sizeof(anim));
-    CHECK(pl_aseprite_anim_set(&anim, &ase, 0)); /* zeroed: starts */
-    pl_aseprite_anim_update(&anim, &ase, 0.150f);
-    CHECK(!pl_aseprite_anim_set(&anim, &ase, 0));
+    CHECK(plib_aseprite_anim_set(&anim, &ase, 0)); /* zeroed: starts */
+    plib_aseprite_anim_update(&anim, &ase, 0.150f);
+    CHECK(!plib_aseprite_anim_set(&anim, &ase, 0));
     CHECK(anim.frame == 1);
-    CHECK(pl_aseprite_anim_set(&anim, &ase, 1));
+    CHECK(plib_aseprite_anim_set(&anim, &ase, 1));
     CHECK(anim.frame == 2);
 
     /* No tag plays the whole file. */
-    pl_aseprite_anim_play(&anim, &ase, PL_ASEPRITE_NO_TAG);
+    plib_aseprite_anim_play(&anim, &ase, PLIB_ASEPRITE_NO_TAG);
     CHECK(anim.from == 0 && anim.to == 2 && anim.repeat == 0);
 
     /* Progress by time: 100 ms of 350 done after frame 0. */
-    pl_aseprite_anim_play(&anim, &ase, 0);
-    pl_aseprite_anim_update(&anim, &ase, 0.175f);
-    const float progress = pl_aseprite_anim_progress(&anim, &ase);
+    plib_aseprite_anim_play(&anim, &ase, 0);
+    plib_aseprite_anim_update(&anim, &ase, 0.175f);
+    const float progress = plib_aseprite_anim_progress(&anim, &ase);
     CHECK(progress > 0.49f && progress < 0.51f);
 
-    pl_aseprite_unload(&ase);
+    plib_aseprite_unload(&ase);
 }
 
 /* ======================================================================== */
@@ -803,12 +803,12 @@ static Rectangle opaque_bounds(const Image image)
     ;
 }
 
-static void check_every_frame_drawn(const pl_aseprite_t *const ase)
+static void check_every_frame_drawn(const plib_aseprite_t *const ase)
 {
     int empty = 0;
     for (int frame = 0; frame < ase->frame_count; ++frame)
     {
-        Image image = pl_aseprite_frame_image(ase, frame);
+        Image image = plib_aseprite_frame_image(ase, frame);
         if (opaque_bounds(image).width == 0)
         {
             empty += 1;
@@ -818,7 +818,7 @@ static void check_every_frame_drawn(const pl_aseprite_t *const ase)
     CHECK(empty == 0);
 }
 
-static int tag_length_ms(const pl_aseprite_t *const ase, const int tag)
+static int tag_length_ms(const plib_aseprite_t *const ase, const int tag)
 {
     int total = 0;
     for (int frame = ase->tags[tag].from; frame <= ase->tags[tag].to; ++frame)
@@ -831,11 +831,11 @@ static int tag_length_ms(const pl_aseprite_t *const ase, const int tag)
 static void test_mercia(const char *const folder)
 {
     char path[1024];
-    pl_aseprite_t ase;
+    plib_aseprite_t ase;
 
     printf("map_mercia.ase\n");
     snprintf(path, sizeof(path), "%s/map_mercia.ase", folder);
-    CHECK(pl_aseprite_load(&ase, path));
+    CHECK(plib_aseprite_load(&ase, path));
     CHECK(ase.width == 80 && ase.height == 80 && ase.frame_count == 81);
     CHECK(ase.layer_count == 1 && ase.tag_count == 7);
     static const char *const map_tags[] =
@@ -844,14 +844,14 @@ static void test_mercia(const char *const folder)
     };
     for (int i = 0; i < 7; ++i)
     {
-        CHECK(pl_aseprite_find_tag(&ase, map_tags[i]) == i);
+        CHECK(plib_aseprite_find_tag(&ase, map_tags[i]) == i);
     }
-    const int run_up = pl_aseprite_find_tag(&ase, "run_up");
+    const int run_up = plib_aseprite_find_tag(&ase, "run_up");
     CHECK(run_up >= 0 && ase.tags[run_up].from == 18 && ase.tags[run_up].to == 23);
     check_every_frame_drawn(&ase);
     {
         /* Feet near the Wargroove pivot (47, 71) on the idle frame. */
-        Image image = pl_aseprite_frame_image(&ase, 0);
+        Image image = plib_aseprite_frame_image(&ase, 0);
         const Rectangle box = opaque_bounds(image);
         CHECK(box.x <= 47.0f && box.x + box.width >= 47.0f);
         CHECK(box.y + box.height >= 66.0f && box.y + box.height <= 76.0f);
@@ -859,39 +859,39 @@ static void test_mercia(const char *const folder)
     }
     {
         /* Playing "death" once lasts exactly its frames' durations. */
-        const int death = pl_aseprite_find_tag(&ase, "death");
-        pl_aseprite_anim_t anim;
-        pl_aseprite_anim_play(&anim, &ase, death);
+        const int death = plib_aseprite_find_tag(&ase, "death");
+        plib_aseprite_anim_t anim;
+        plib_aseprite_anim_play(&anim, &ase, death);
         anim.repeat = 1;
         int elapsed = 0;
         while (!anim.finished && elapsed < 100000)
         {
-            pl_aseprite_anim_update(&anim, &ase, 0.010f);
+            plib_aseprite_anim_update(&anim, &ase, 0.010f);
             elapsed += 10;
         }
         CHECK(anim.finished && anim.frame == ase.tags[death].to);
         CHECK(elapsed == tag_length_ms(&ase, death));
     }
-    pl_aseprite_unload(&ase);
+    plib_aseprite_unload(&ase);
 
     printf("battle_mercia.ase\n");
     snprintf(path, sizeof(path), "%s/battle_mercia.ase", folder);
-    CHECK(pl_aseprite_load(&ase, path));
+    CHECK(plib_aseprite_load(&ase, path));
     CHECK(ase.width == 151 && ase.height == 95 && ase.frame_count == 319);
     CHECK(ase.layer_count == 3 && ase.tag_count == 38);
-    const int attack = pl_aseprite_find_tag(&ase, "attack");
+    const int attack = plib_aseprite_find_tag(&ase, "attack");
     CHECK(attack >= 0 && ase.tags[attack].from == 181 && ase.tags[attack].to == 200);
-    const int dance = pl_aseprite_find_tag(&ase, "emote_dance");
+    const int dance = plib_aseprite_find_tag(&ase, "emote_dance");
     CHECK(dance >= 0 && ase.tags[dance].to == 318);
-    CHECK(pl_aseprite_find_tag(&ase, "run_crown") >= 0);
+    CHECK(plib_aseprite_find_tag(&ase, "run_crown") >= 0);
     check_every_frame_drawn(&ase);
     {
-        Image atlas = pl_aseprite_atlas_image(&ase, 0);
+        Image atlas = plib_aseprite_atlas_image(&ase, 0);
         CHECK(atlas.data != NULL && atlas.width <= 8192);
         CHECK(atlas.width >= 151 && atlas.height >= 95);
         UnloadImage(atlas);
     }
-    pl_aseprite_unload(&ase);
+    plib_aseprite_unload(&ase);
 }
 
 int main(int argc, char **argv)

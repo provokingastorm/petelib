@@ -130,7 +130,7 @@ function(petelib_add_game_host host_target module_target)
     add_executable(${host_target} "${PETELIB_SOURCE_DIR}/src/petelib_game_host.c")
     target_link_libraries(${host_target} PRIVATE petelib ${CMAKE_DL_LIBS})
     target_compile_definitions(${host_target} PRIVATE
-        "PL_GAME_MODULE_FILE=\"$<TARGET_FILE_NAME:${module_target}>\"")
+        "PLIB_GAME_MODULE_FILE=\"$<TARGET_FILE_NAME:${module_target}>\"")
     add_dependencies(${host_target} ${module_target})
     if (MSVC)
         target_compile_options(${host_target} PRIVATE /W4 /wd4996)
@@ -235,7 +235,7 @@ if (PETELIB_BUILD_TESTS)
     add_executable(petelib_aseprite_mercia_demo tests/aseprite_mercia_demo.c)
     target_link_libraries(petelib_aseprite_mercia_demo PRIVATE petelib)
     target_compile_definitions(petelib_aseprite_mercia_demo PRIVATE
-        "PL_MERCIA_DIR=\"${PETELIB_MERCIA_DIR}\"")
+        "PLIB_MERCIA_DIR=\"${PETELIB_MERCIA_DIR}\"")
     set_target_properties(petelib_aseprite_mercia_demo PROPERTIES
         C_STANDARD 99
         C_STANDARD_REQUIRED ON

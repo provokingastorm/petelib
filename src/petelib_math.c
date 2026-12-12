@@ -7,10 +7,10 @@
 #include "petelib_math.h"
 #include "raymath.h"
 
-#define PL_SMALL_LENGTH_EPSILON 0.0001f
-#define PL_RANDOM_RESOLUTION 10000
+#define PLIB_SMALL_LENGTH_EPSILON 0.0001f
+#define PLIB_RANDOM_RESOLUTION 10000
 
-Vector2 pl_vector2_from_angle(const float angle_radians)
+Vector2 plib_vector2_from_angle(const float angle_radians)
 {
     return (Vector2)
     {
@@ -19,7 +19,7 @@ Vector2 pl_vector2_from_angle(const float angle_radians)
     ;
 }
 
-Vector2 pl_vector2_perpendicular(const Vector2 direction)
+Vector2 plib_vector2_perpendicular(const Vector2 direction)
 {
     return (Vector2)
     {
@@ -28,10 +28,10 @@ Vector2 pl_vector2_perpendicular(const Vector2 direction)
     ;
 }
 
-Vector2 pl_vector2_safe_normalize(const Vector2 vector)
+Vector2 plib_vector2_safe_normalize(const Vector2 vector)
 {
     const float length = Vector2Length(vector);
-    if (length < PL_SMALL_LENGTH_EPSILON)
+    if (length < PLIB_SMALL_LENGTH_EPSILON)
     {
         return (Vector2)
         {
@@ -42,21 +42,21 @@ Vector2 pl_vector2_safe_normalize(const Vector2 vector)
     return Vector2Scale(vector, 1.0f / length);
 }
 
-Vector2 pl_decay_velocity(const Vector2 velocity, const float decay_per_second,
+Vector2 plib_decay_velocity(const Vector2 velocity, const float decay_per_second,
                           const float delta_seconds)
 {
     const float keep_factor = Clamp(1.0f - decay_per_second * delta_seconds, 0.0f, 1.0f);
     return Vector2Scale(velocity, keep_factor);
 }
 
-float pl_random_float_range(const float min_value, const float max_value)
+float plib_random_float_range(const float min_value, const float max_value)
 {
     const float fraction =
-        (float)GetRandomValue(0, PL_RANDOM_RESOLUTION) / (float)PL_RANDOM_RESOLUTION;
+        (float)GetRandomValue(0, PLIB_RANDOM_RESOLUTION) / (float)PLIB_RANDOM_RESOLUTION;
     return min_value + fraction * (max_value - min_value);
 }
 
-bool pl_random_chance(const float probability)
+bool plib_random_chance(const float probability)
 {
-    return pl_random_float_range(0.0f, 1.0f) < probability;
+    return plib_random_float_range(0.0f, 1.0f) < probability;
 }

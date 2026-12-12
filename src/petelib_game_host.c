@@ -6,17 +6,17 @@
 #include "petelib_game_module.h"
 #include "petelib_hot_reload.h"
 
-#ifndef PL_GAME_MODULE_FILE
-#error Define PL_GAME_MODULE_FILE to the shared game module filename.
+#ifndef PLIB_GAME_MODULE_FILE
+#error Define PLIB_GAME_MODULE_FILE to the shared game module filename.
 #endif
 
-#define PL_GAME_HOST_PATH_MAX 512
+#define PLIB_GAME_HOST_PATH_MAX 512
 
 static bool accept_game_api(const void *raw_api, void *user)
 {
     (void)user;
-    const pl_game_module_api_t *api = (const pl_game_module_api_t *)raw_api;
-    if (api == NULL || api->api_version != PL_GAME_MODULE_API_VERSION || api->configure == NULL ||
+    const plib_game_module_api_t *api = (const plib_game_module_api_t *)raw_api;
+    if (api == NULL || api->api_version != PLIB_GAME_MODULE_API_VERSION || api->configure == NULL ||
         api->init == NULL || api->frame == NULL || api->shutdown == NULL ||
         api->exit_code == NULL || api->state_size == 0)
     {
@@ -45,8 +45,8 @@ static bool allocate_state(void **state, size_t *capacity, size_t required)
     return true;
 }
 
-static bool start_game(const pl_game_module_api_t *api, int argc, char **argv, void **state,
-                       size_t *capacity, pl_game_module_config_t *config)
+static bool start_game(const plib_game_module_api_t *api, int argc, char **argv, void **state,
+                       size_t *capacity, plib_game_module_config_t *config)
 {
     if (!allocate_state(state, capacity, api->state_size))
     {
@@ -88,31 +88,31 @@ static bool start_game(const pl_game_module_api_t *api, int argc, char **argv, v
 
 int main(int argc, char **argv)
 {
-    char module_path[PL_GAME_HOST_PATH_MAX];
+    char module_path[PLIB_GAME_HOST_PATH_MAX];
     snprintf(module_path, sizeof(module_path), "%s%s", GetApplicationDirectory(),
-             PL_GAME_MODULE_FILE);
-    pl_hot_module_t module;
-    if (!pl_hot_module_load(&module, module_path, PL_GAME_MODULE_ENTRY_SYMBOL))
+             PLIB_GAME_MODULE_FILE);
+    plib_hot_module_t module;
+    if (!plib_hot_module_load(&module, module_path, PLIB_GAME_MODULE_ENTRY_SYMBOL))
     {
-        TraceLog(LOG_FATAL, "HOT RELOAD: %s", pl_hot_module_get_last_error());
+        TraceLog(LOG_FATAL, "HOT RELOAD: %s", plib_hot_module_get_last_error());
         return 1;
     }
-    pl_hot_module_set_accept(&module, accept_game_api, NULL);
-    const pl_game_module_api_t *api = (const pl_game_module_api_t *)module.api;
+    plib_hot_module_set_accept(&module, accept_game_api, NULL);
+    const plib_game_module_api_t *api = (const plib_game_module_api_t *)module.api;
     if (!accept_game_api(api, NULL))
     {
-        pl_hot_module_unload(&module);
+        plib_hot_module_unload(&module);
         return 1;
     }
 
     void *state = NULL;
     size_t state_capacity = 0;
-    pl_game_module_config_t config;
+    plib_game_module_config_t config;
     bool running = start_game(api, argc, argv, &state, &state_capacity, &config);
     if (!running)
     {
         free(state);
-        pl_hot_module_unload(&module);
+        plib_hot_module_unload(&module);
         return 1;
     }
     bool stopped_for_reload = false;
@@ -130,11 +130,11 @@ int main(int argc, char **argv)
             api->shutdown(state);
             stopped_for_reload = true;
         }
-        const bool reloaded = pl_hot_module_poll(&module);
+        const bool reloaded = plib_hot_module_poll(&module);
         const bool rejected = module.load_count != load_count && !reloaded;
         if (reloaded || rejected || (was_stopped && !module.is_change_pending))
         {
-            api = (const pl_game_module_api_t *)module.api;
+            api = (const plib_game_module_api_t *)module.api;
             if (!reloaded && rejected)
             {
                 TraceLog(LOG_WARNING, "HOT RELOAD: build rejected; restarting current game module");
@@ -181,6 +181,6 @@ int main(int argc, char **argv)
         CloseWindow();
     }
     free(state);
-    pl_hot_module_unload(&module);
+    plib_hot_module_unload(&module);
     return exit_code;
 }

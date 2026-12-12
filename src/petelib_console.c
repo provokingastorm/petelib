@@ -5,7 +5,7 @@
 
 #include "raylib.h"
 
-void pl_console_init(pl_console_t *console)
+void plib_console_init(plib_console_t *console)
 {
     memset(console, 0, sizeof(*console));
 }
@@ -16,7 +16,7 @@ static bool valid_command_char(char c)
            (c >= '0' && c <= '9') || c == '_' || c == '-';
 }
 
-static pl_console_command_t *find_command(pl_console_t *console, const char *name)
+static plib_console_command_t *find_command(plib_console_t *console, const char *name)
 {
     for (int i = 0; i < console->command_count; ++i)
     {
@@ -28,8 +28,8 @@ static pl_console_command_t *find_command(pl_console_t *console, const char *nam
     return NULL;
 }
 
-bool pl_console_register(pl_console_t *console, const char *name,
-                         pl_console_command_fn call, void *user)
+bool plib_console_register(plib_console_t *console, const char *name,
+                         plib_console_command_fn call, void *user)
 {
     if (name == NULL || name[0] == '\0' || call == NULL)
     {
@@ -38,17 +38,17 @@ bool pl_console_register(pl_console_t *console, const char *name,
     size_t length = 0;
     while (name[length] != '\0')
     {
-        if (length == PL_CONSOLE_MAX_NAME - 1 || !valid_command_char(name[length]))
+        if (length == PLIB_CONSOLE_MAX_NAME - 1 || !valid_command_char(name[length]))
         {
             return false;
         }
         ++length;
     }
 
-    pl_console_command_t *command = find_command(console, name);
+    plib_console_command_t *command = find_command(console, name);
     if (command == NULL)
     {
-        if (console->command_count == PL_CONSOLE_MAX_COMMANDS)
+        if (console->command_count == PLIB_CONSOLE_MAX_COMMANDS)
         {
             return false;
         }
@@ -65,11 +65,11 @@ static bool utf8_continuation(char c)
     return ((unsigned char)c & 0xc0u) == 0x80u;
 }
 
-void pl_console_print(pl_console_t *console, const char *line)
+void plib_console_print(plib_console_t *console, const char *line)
 {
     char *const output = console->output[console->output_next];
     size_t length = 0;
-    while (length < PL_CONSOLE_LINE_SIZE - 1 && line[length] != '\0' &&
+    while (length < PLIB_CONSOLE_LINE_SIZE - 1 && line[length] != '\0' &&
            line[length] != '\r' && line[length] != '\n')
     {
         ++length;
@@ -80,8 +80,8 @@ void pl_console_print(pl_console_t *console, const char *line)
     }
     memmove(output, line, length);
     output[length] = '\0';
-    console->output_next = (console->output_next + 1) % PL_CONSOLE_OUTPUT_SIZE;
-    if (console->output_count < PL_CONSOLE_OUTPUT_SIZE)
+    console->output_next = (console->output_next + 1) % PLIB_CONSOLE_OUTPUT_SIZE;
+    if (console->output_count < PLIB_CONSOLE_OUTPUT_SIZE)
     {
         ++console->output_count;
     }
@@ -112,7 +112,7 @@ static const char *parse_line(char *line, const char **words, int *count)
         {
             break;
         }
-        if (*count == PL_CONSOLE_MAX_ARGS + 1)
+        if (*count == PLIB_CONSOLE_MAX_ARGS + 1)
         {
             return "Too many arguments.";
         }
@@ -153,33 +153,33 @@ static const char *parse_line(char *line, const char **words, int *count)
     return NULL;
 }
 
-static void remember_line(pl_console_t *console, const char *line, size_t length)
+static void remember_line(plib_console_t *console, const char *line, size_t length)
 {
-    const int previous = (console->history_next + PL_CONSOLE_HISTORY_SIZE - 1) %
-                         PL_CONSOLE_HISTORY_SIZE;
+    const int previous = (console->history_next + PLIB_CONSOLE_HISTORY_SIZE - 1) %
+                         PLIB_CONSOLE_HISTORY_SIZE;
     console->history_offset = 0;
     if (console->history_count > 0 && strcmp(console->history[previous], line) == 0)
     {
         return;
     }
     memmove(console->history[console->history_next], line, length + 1);
-    console->history_next = (console->history_next + 1) % PL_CONSOLE_HISTORY_SIZE;
-    if (console->history_count < PL_CONSOLE_HISTORY_SIZE)
+    console->history_next = (console->history_next + 1) % PLIB_CONSOLE_HISTORY_SIZE;
+    if (console->history_count < PLIB_CONSOLE_HISTORY_SIZE)
     {
         ++console->history_count;
     }
 }
 
-bool pl_console_execute(pl_console_t *console, const char *line)
+bool plib_console_execute(plib_console_t *console, const char *line)
 {
     size_t length = 0;
-    while (length < PL_CONSOLE_LINE_SIZE && line[length] != '\0')
+    while (length < PLIB_CONSOLE_LINE_SIZE && line[length] != '\0')
     {
         ++length;
     }
-    if (length == PL_CONSOLE_LINE_SIZE)
+    if (length == PLIB_CONSOLE_LINE_SIZE)
     {
-        pl_console_print(console, "Command line is too long.");
+        plib_console_print(console, "Command line is too long.");
         return false;
     }
     const char *first = line;
@@ -192,33 +192,33 @@ bool pl_console_execute(pl_console_t *console, const char *line)
         return false;
     }
 
-    char buffer[PL_CONSOLE_LINE_SIZE];
-    char echo[PL_CONSOLE_LINE_SIZE + 2];
+    char buffer[PLIB_CONSOLE_LINE_SIZE];
+    char echo[PLIB_CONSOLE_LINE_SIZE + 2];
     memcpy(buffer, line, length + 1);
     memcpy(echo, "> ", 2);
     memcpy(echo + 2, buffer, length + 1);
     remember_line(console, buffer, length);
-    pl_console_print(console, echo);
+    plib_console_print(console, echo);
 
-    const char *words[PL_CONSOLE_MAX_ARGS + 2];
+    const char *words[PLIB_CONSOLE_MAX_ARGS + 2];
     int count = 0;
     const char *error = parse_line(buffer, words, &count);
     if (error != NULL)
     {
-        pl_console_print(console, error);
+        plib_console_print(console, error);
         return false;
     }
-    const pl_console_command_t *command = find_command(console, words[0]);
+    const plib_console_command_t *command = find_command(console, words[0]);
     if (command == NULL)
     {
-        pl_console_print(console, "Unknown command.");
+        plib_console_print(console, "Unknown command.");
         return false;
     }
     command->call(console, count - 1, words + 1, command->user);
     return true;
 }
 
-static void browse_history(pl_console_t *console, int direction)
+static void browse_history(plib_console_t *console, int direction)
 {
     const int offset = console->history_offset + direction;
     if (offset < 0 || offset > console->history_count)
@@ -230,12 +230,12 @@ static void browse_history(pl_console_t *console, int direction)
         strcpy(console->draft, console->input);
     }
     console->history_offset = offset;
-    const int slot = (console->history_next - offset + PL_CONSOLE_HISTORY_SIZE) %
-                     PL_CONSOLE_HISTORY_SIZE;
+    const int slot = (console->history_next - offset + PLIB_CONSOLE_HISTORY_SIZE) %
+                     PLIB_CONSOLE_HISTORY_SIZE;
     strcpy(console->input, offset == 0 ? console->draft : console->history[slot]);
 }
 
-bool pl_console_update(pl_console_t *console)
+bool plib_console_update(plib_console_t *console)
 {
     if (IsKeyPressed(KEY_GRAVE))
     {
@@ -285,17 +285,17 @@ bool pl_console_update(pl_console_t *console)
     }
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))
     {
-        char line[PL_CONSOLE_LINE_SIZE];
+        char line[PLIB_CONSOLE_LINE_SIZE];
         strcpy(line, console->input);
         console->input[0] = '\0';
         console->draft[0] = '\0';
         console->history_offset = 0;
-        pl_console_execute(console, line);
+        plib_console_execute(console, line);
     }
     return true;
 }
 
-void pl_console_draw(const pl_console_t *console)
+void plib_console_draw(const plib_console_t *console)
 {
     if (!console->is_open)
     {
@@ -333,8 +333,8 @@ void pl_console_draw(const pl_console_t *console)
     int y = input_y - line_height;
     for (int i = 0; i < console->output_count && y >= margin; ++i, y -= line_height)
     {
-        const int slot = (console->output_next - 1 - i + PL_CONSOLE_OUTPUT_SIZE) %
-                         PL_CONSOLE_OUTPUT_SIZE;
+        const int slot = (console->output_next - 1 - i + PLIB_CONSOLE_OUTPUT_SIZE) %
+                         PLIB_CONSOLE_OUTPUT_SIZE;
         DrawText(console->output[slot], margin, y, font_size, LIGHTGRAY);
     }
     EndScissorMode();

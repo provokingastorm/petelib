@@ -8,28 +8,28 @@
 #include <math.h>
 #include <string.h>
 
-static bool is_button(const pl_input_config_t *const config, const int button)
+static bool is_button(const plib_input_config_t *const config, const int button)
 {
-    return button >= 0 && button < config->button_count && button < PL_INPUT_MAX_BUTTONS;
+    return button >= 0 && button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS;
 }
 
 /* Is the binding down?  Keys win, so a key press never counts as the pad. */
-static bool binding_down(const pl_input_binding_t *const binding, bool *const from_pad)
+static bool binding_down(const plib_input_binding_t *const binding, bool *const from_pad)
 {
-    for (int slot = 0; slot < PL_INPUT_MAX_KEYS; ++slot)
+    for (int slot = 0; slot < PLIB_INPUT_MAX_KEYS; ++slot)
     {
         if (binding->keys[slot] != KEY_NULL && IsKeyDown(binding->keys[slot]))
         {
             return true;
         }
     }
-    for (int gamepad = 0; gamepad < PL_INPUT_MAX_GAMEPADS; ++gamepad)
+    for (int gamepad = 0; gamepad < PLIB_INPUT_MAX_GAMEPADS; ++gamepad)
     {
         if (!IsGamepadAvailable(gamepad))
         {
             continue;
         }
-        for (int slot = 0; slot < PL_INPUT_MAX_PAD_BUTTONS; ++slot)
+        for (int slot = 0; slot < PLIB_INPUT_MAX_PAD_BUTTONS; ++slot)
         {
             const int pad_button = binding->pad_buttons[slot];
             if (pad_button != GAMEPAD_BUTTON_UNKNOWN && IsGamepadButtonDown(gamepad, pad_button))
@@ -56,7 +56,7 @@ static Vector2 read_stick(const float deadzone)
         0.0f, 0.0f
     }
     ;
-    for (int gamepad = 0; gamepad < PL_INPUT_MAX_GAMEPADS; ++gamepad)
+    for (int gamepad = 0; gamepad < PLIB_INPUT_MAX_GAMEPADS; ++gamepad)
     {
         if (!IsGamepadAvailable(gamepad))
         {
@@ -76,17 +76,17 @@ static Vector2 read_stick(const float deadzone)
     return best;
 }
 
-void pl_input_read_devices(const pl_input_config_t *const config, pl_input_frame_t *const frame)
+void plib_input_read_devices(const plib_input_config_t *const config, plib_input_frame_t *const frame)
 {
     memset(frame, 0, sizeof(*frame));
-    for (int button = 0; button < config->button_count && button < PL_INPUT_MAX_BUTTONS; ++button)
+    for (int button = 0; button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS; ++button)
     {
         frame->down[button] = binding_down(&config->bindings[button], &frame->from_pad[button]);
     }
     frame->stick = read_stick(config->stick_deadzone);
 }
 
-static float held_axis(const pl_input_t *const input, const pl_input_config_t *const config,
+static float held_axis(const plib_input_t *const input, const plib_input_config_t *const config,
                        const int negative, const int positive)
 {
     const float low = is_button(config, negative) && input->held[negative] ? 1.0f : 0.0f;
@@ -95,7 +95,7 @@ static float held_axis(const pl_input_t *const input, const pl_input_config_t *c
 }
 
 /* A stick flick across the threshold presses a direction button once. */
-static void flick(pl_input_t *const input, const pl_input_config_t *const config, const int button,
+static void flick(plib_input_t *const input, const plib_input_config_t *const config, const int button,
                   const bool now_past, const bool was_past)
 {
     if (is_button(config, button) && now_past && !was_past)
@@ -104,12 +104,12 @@ static void flick(pl_input_t *const input, const pl_input_config_t *const config
     }
 }
 
-void pl_input_apply(pl_input_t *const input, const pl_input_config_t *const config,
-                    const pl_input_frame_t *const frame)
+void plib_input_apply(plib_input_t *const input, const plib_input_config_t *const config,
+                    const plib_input_frame_t *const frame)
 {
     bool from_pad = false;
     bool any_keyboard = false;
-    for (int button = 0; button < config->button_count && button < PL_INPUT_MAX_BUTTONS; ++button)
+    for (int button = 0; button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS; ++button)
     {
         const bool down = frame->down[button];
         if (down && !input->held[button])
@@ -157,24 +157,24 @@ void pl_input_apply(pl_input_t *const input, const pl_input_config_t *const conf
     }
 }
 
-void pl_input_poll(pl_input_t *const input, const pl_input_config_t *const config)
+void plib_input_poll(plib_input_t *const input, const plib_input_config_t *const config)
 {
-    pl_input_frame_t frame;
-    pl_input_read_devices(config, &frame);
-    pl_input_apply(input, config, &frame);
+    plib_input_frame_t frame;
+    plib_input_read_devices(config, &frame);
+    plib_input_apply(input, config, &frame);
 }
 
-void pl_input_end_step(pl_input_t *const input)
+void plib_input_end_step(plib_input_t *const input)
 {
     memset(input->pressed, 0, sizeof(input->pressed));
 }
 
-bool pl_input_pressed(const pl_input_t *const input, const int button)
+bool plib_input_pressed(const plib_input_t *const input, const int button)
 {
-    return button >= 0 && button < PL_INPUT_MAX_BUTTONS && input->pressed[button];
+    return button >= 0 && button < PLIB_INPUT_MAX_BUTTONS && input->pressed[button];
 }
 
-bool pl_input_held(const pl_input_t *const input, const int button)
+bool plib_input_held(const plib_input_t *const input, const int button)
 {
-    return button >= 0 && button < PL_INPUT_MAX_BUTTONS && input->held[button];
+    return button >= 0 && button < PLIB_INPUT_MAX_BUTTONS && input->held[button];
 }

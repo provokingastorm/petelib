@@ -9,8 +9,8 @@
  *     "<name>_hot_<n><ext>" next to it and the copy is loaded, so the linker
  *     can overwrite the original while the game runs (Windows locks loaded
  *     DLLs).
- *   - pl_hot_module_poll watches the original's modification time.  Once a
- *     change has stayed unchanged for PL_HOT_RELOAD_SETTLE_SECONDS (so a
+ *   - plib_hot_module_poll watches the original's modification time.  Once a
+ *     change has stayed unchanged for PLIB_HOT_RELOAD_SETTLE_SECONDS (so a
  *     half written file is never loaded) the new build is copied and loaded.
  *   - If the new build cannot be loaded, the old one keeps running.
  *
@@ -36,23 +36,23 @@ extern "C"
 {
 #endif
 
-#define PL_HOT_RELOAD_MAX_PATH 512
-#define PL_HOT_RELOAD_MAX_SYMBOL 64
-#define PL_HOT_RELOAD_SETTLE_SECONDS 0.3
+#define PLIB_HOT_RELOAD_MAX_PATH 512
+#define PLIB_HOT_RELOAD_MAX_SYMBOL 64
+#define PLIB_HOT_RELOAD_SETTLE_SECONDS 0.3
 
     /* Signature of the library's entry point. */
-    typedef const void *(*pl_hot_module_entry_fn)(void);
+    typedef const void *(*plib_hot_module_entry_fn)(void);
 
     /* Optional check of a new build's entry() result before it replaces the
      * running one.  Return false to reject the build (the old one keeps
      * running, and the same file is not retried until it changes again). */
-    typedef bool (*pl_hot_module_accept_fn)(const void *api, void *user);
+    typedef bool (*plib_hot_module_accept_fn)(const void *api, void *user);
 
-    typedef struct pl_hot_module_s
+    typedef struct plib_hot_module_s
     {
-        char source_path[PL_HOT_RELOAD_MAX_PATH]; /* as built           */
-        char loaded_path[PL_HOT_RELOAD_MAX_PATH]; /* the loaded copy    */
-        char entry_symbol[PL_HOT_RELOAD_MAX_SYMBOL];
+        char source_path[PLIB_HOT_RELOAD_MAX_PATH]; /* as built           */
+        char loaded_path[PLIB_HOT_RELOAD_MAX_PATH]; /* the loaded copy    */
+        char entry_symbol[PLIB_HOT_RELOAD_MAX_SYMBOL];
         void *handle;                 /* OS library handle  */
         const void *api;              /* entry() result     */
         long long loaded_write_time;  /* source mtime of the loaded build    */
@@ -60,29 +60,29 @@ extern "C"
         double pending_since_seconds;
         bool is_change_pending;
         int load_count;                 /* successful loads, names the copies  */
-        pl_hot_module_accept_fn accept; /* NULL: accept every build            */
+        plib_hot_module_accept_fn accept; /* NULL: accept every build            */
         void *accept_user;
-    } pl_hot_module_t;
+    } plib_hot_module_t;
 
     /* Loads the library at `library_path` and calls `entry_symbol`.  Returns
      * false (and leaves the module unloaded) on failure. */
-    bool pl_hot_module_load(pl_hot_module_t *module, const char *library_path,
+    bool plib_hot_module_load(plib_hot_module_t *module, const char *library_path,
                             const char *entry_symbol);
 
     /* Installs a check run on every later build before it is swapped in (the
      * first load is not checked: inspect module->api after loading instead). */
-    void pl_hot_module_set_accept(pl_hot_module_t *module, pl_hot_module_accept_fn accept,
+    void plib_hot_module_set_accept(plib_hot_module_t *module, plib_hot_module_accept_fn accept,
                                   void *user);
 
     /* Call once per frame.  Returns true on the frame a new build was loaded;
      * module->api then points at the new library's table. */
-    bool pl_hot_module_poll(pl_hot_module_t *module);
+    bool plib_hot_module_poll(plib_hot_module_t *module);
 
     /* Unloads the library and deletes the loaded copy. */
-    void pl_hot_module_unload(pl_hot_module_t *module);
+    void plib_hot_module_unload(plib_hot_module_t *module);
 
     /* Last error from load / poll, for logging.  Never NULL. */
-    const char *pl_hot_module_get_last_error(void);
+    const char *plib_hot_module_get_last_error(void);
 
 #ifdef __cplusplus
 }

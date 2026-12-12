@@ -5,15 +5,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PL_NAV_SQRT2 1.41421356f
-#define PL_NAV_MAX_RAW_PATH 8192
+#define PLIB_NAV_SQRT2 1.41421356f
+#define PLIB_NAV_MAX_RAW_PATH 8192
 
-typedef struct pl_nav_heap_entry_s
+typedef struct plib_nav_heap_entry_s
 {
     float f;
     int cell;
-} pl_nav_heap_entry_t;
-typedef struct pl_nav_impl_s
+} plib_nav_heap_entry_t;
+typedef struct plib_nav_impl_s
 {
     int width, height, cell_count, max_expansions, heap_capacity;
     float cell_size, origin_x, origin_z;
@@ -22,32 +22,32 @@ typedef struct pl_nav_impl_s
     float *g;
     int *parent;
     unsigned int *seen, *closed;
-    pl_nav_heap_entry_t *heap;
+    plib_nav_heap_entry_t *heap;
     unsigned int stamp;
     int heap_count, component_count, last_expansions;
-} pl_nav_impl_t;
+} plib_nav_impl_t;
 
-static pl_nav_impl_t *impl(const pl_nav_grid_t *grid)
+static plib_nav_impl_t *impl(const plib_nav_grid_t *grid)
 {
-    return grid != NULL ? (pl_nav_impl_t *)grid->implementation : NULL;
+    return grid != NULL ? (plib_nav_impl_t *)grid->implementation : NULL;
 }
-static bool in_grid(const pl_nav_impl_t *n, int x, int z)
+static bool in_grid(const plib_nav_impl_t *n, int x, int z)
 {
     return n != NULL && x >= 0 && x < n->width && z >= 0 && z < n->height;
 }
-static int coord_x(const pl_nav_impl_t *n, float x)
+static int coord_x(const plib_nav_impl_t *n, float x)
 {
     return (int)floorf((x - n->origin_x) / n->cell_size);
 }
-static int coord_z(const pl_nav_impl_t *n, float z)
+static int coord_z(const plib_nav_impl_t *n, float z)
 {
     return (int)floorf((z - n->origin_z) / n->cell_size);
 }
-static bool open_cell(const pl_nav_impl_t *n, int x, int z)
+static bool open_cell(const plib_nav_impl_t *n, int x, int z)
 {
     return in_grid(n, x, z) && n->blocked[z * n->width + x] == 0;
 }
-static Vector3 center(const pl_nav_impl_t *n, int cell, float y)
+static Vector3 center(const plib_nav_impl_t *n, int cell, float y)
 {
     int x = cell % n->width, z = cell / n->width;
     return (Vector3)
@@ -58,14 +58,14 @@ static Vector3 center(const pl_nav_impl_t *n, int cell, float y)
                       ;
 }
 
-static bool grid_init(pl_nav_grid_t *grid, int width, int height, float cell_size, float origin_x,
+static bool grid_init(plib_nav_grid_t *grid, int width, int height, float cell_size, float origin_x,
                       float origin_z, int max_expansions)
 {
     if (!grid || width <= 0 || height <= 0 || cell_size <= 0.0f || max_expansions <= 0 ||
         max_expansions > INT32_MAX / 8 || width > INT32_MAX / height)
         return false;
     grid->implementation = NULL;
-    pl_nav_impl_t *n = (pl_nav_impl_t *)calloc(1, sizeof(*n));
+    plib_nav_impl_t *n = (plib_nav_impl_t *)calloc(1, sizeof(*n));
     if (!n)
         return false;
     n->width = width;
@@ -87,7 +87,7 @@ static bool grid_init(pl_nav_grid_t *grid, int width, int height, float cell_siz
     n->parent = (int *)malloc((size_t)n->cell_count * sizeof(*n->parent));
     n->seen = (unsigned int *)calloc((size_t)n->cell_count, sizeof(*n->seen));
     n->closed = (unsigned int *)calloc((size_t)n->cell_count, sizeof(*n->closed));
-    n->heap = (pl_nav_heap_entry_t *)malloc((size_t)n->heap_capacity * sizeof(*n->heap));
+    n->heap = (plib_nav_heap_entry_t *)malloc((size_t)n->heap_capacity * sizeof(*n->heap));
     if (!n->blocked || !n->component || !n->g || !n->parent || !n->seen || !n->closed || !n->heap)
     {
         free(n->blocked);
@@ -103,9 +103,9 @@ static bool grid_init(pl_nav_grid_t *grid, int width, int height, float cell_siz
     grid->implementation = n;
     return true;
 }
-static void grid_shutdown(pl_nav_grid_t *grid)
+static void grid_shutdown(plib_nav_grid_t *grid)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     if (!n)
         return;
     free(n->blocked);
@@ -118,15 +118,15 @@ static void grid_shutdown(pl_nav_grid_t *grid)
     free(n);
     grid->implementation = NULL;
 }
-static void set_blocked(pl_nav_grid_t *grid, int x, int z, bool blocked)
+static void set_blocked(plib_nav_grid_t *grid, int x, int z, bool blocked)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     if (in_grid(n, x, z))
         n->blocked[z * n->width + x] = blocked ? 1 : 0;
 }
-static bool build_components(pl_nav_grid_t *grid)
+static bool build_components(plib_nav_grid_t *grid)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     if (!n)
         return false;
     memset(n->component, 0, (size_t)n->cell_count * sizeof(*n->component));
@@ -170,14 +170,14 @@ static bool build_components(pl_nav_grid_t *grid)
     n->stamp = 0;
     return true;
 }
-static bool walkable(const pl_nav_grid_t *grid, float x, float z)
+static bool walkable(const plib_nav_grid_t *grid, float x, float z)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     return n && open_cell(n, coord_x(n, x), coord_z(n, z));
 }
-static int component_at(const pl_nav_grid_t *grid, float x, float z)
+static int component_at(const plib_nav_grid_t *grid, float x, float z)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     int cx, cz;
     if (!n)
         return 0;
@@ -185,12 +185,12 @@ static int component_at(const pl_nav_grid_t *grid, float x, float z)
     cz = coord_z(n, z);
     return in_grid(n, cx, cz) ? n->component[cz * n->width + cx] : 0;
 }
-static int component_count(const pl_nav_grid_t *grid)
+static int component_count(const plib_nav_grid_t *grid)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     return n ? n->component_count : 0;
 }
-static int nearest_cell(const pl_nav_impl_t *n, float x, float z, int max_ring)
+static int nearest_cell(const plib_nav_impl_t *n, float x, float z, int max_ring)
 {
     int cx = coord_x(n, x), cz = coord_z(n, z);
     if (open_cell(n, cx, cz))
@@ -218,9 +218,9 @@ static int nearest_cell(const pl_nav_impl_t *n, float x, float z, int max_ring)
     }
     return -1;
 }
-static Vector3 nearest_walkable(const pl_nav_grid_t *grid, Vector3 point, float max_radius)
+static Vector3 nearest_walkable(const plib_nav_grid_t *grid, Vector3 point, float max_radius)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     if (!n)
         return point;
     int cell = nearest_cell(n, point.x, point.z, (int)(max_radius / n->cell_size) + 1);
@@ -228,9 +228,9 @@ static Vector3 nearest_walkable(const pl_nav_grid_t *grid, Vector3 point, float 
         return point;
     return center(n, cell, point.y);
 }
-static bool line_walkable(const pl_nav_grid_t *grid, Vector3 from, Vector3 to)
+static bool line_walkable(const plib_nav_grid_t *grid, Vector3 from, Vector3 to)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     if (!n)
         return false;
     float dx = to.x - from.x, dz = to.z - from.z, length = sqrtf(dx * dx + dz * dz);
@@ -243,7 +243,7 @@ static bool line_walkable(const pl_nav_grid_t *grid, Vector3 from, Vector3 to)
     }
     return true;
 }
-static void heap_push(pl_nav_impl_t *n, float f, int cell)
+static void heap_push(plib_nav_impl_t *n, float f, int cell)
 {
     if (n->heap_count >= n->heap_capacity)
         return;
@@ -256,18 +256,18 @@ static void heap_push(pl_nav_impl_t *n, float f, int cell)
         n->heap[i] = n->heap[p];
         i = p;
     }
-    n->heap[i] = (pl_nav_heap_entry_t)
+    n->heap[i] = (plib_nav_heap_entry_t)
     {
         f, cell
     }
     ;
 }
-static int heap_pop(pl_nav_impl_t *n)
+static int heap_pop(plib_nav_impl_t *n)
 {
     if (n->heap_count <= 0)
         return -1;
     int top = n->heap[0].cell;
-    pl_nav_heap_entry_t last = n->heap[--n->heap_count];
+    plib_nav_heap_entry_t last = n->heap[--n->heap_count];
     int i = 0;
     for (;;)
     {
@@ -286,16 +286,16 @@ static int heap_pop(pl_nav_impl_t *n)
         n->heap[i] = last;
     return top;
 }
-static float heuristic(const pl_nav_impl_t *n, int a, int b)
+static float heuristic(const plib_nav_impl_t *n, int a, int b)
 {
     int dx = abs(a % n->width - b % n->width), dz = abs(a / n->width - b / n->width),
         lo = dx < dz ? dx : dz, hi = dx < dz ? dz : dx;
-    return (float)hi + (PL_NAV_SQRT2 - 1.0f) * (float)lo;
+    return (float)hi + (PLIB_NAV_SQRT2 - 1.0f) * (float)lo;
 }
-static int find_path(pl_nav_grid_t *grid, Vector3 from, Vector3 to, Vector3 *out, int max_points,
+static int find_path(plib_nav_grid_t *grid, Vector3 from, Vector3 to, Vector3 *out, int max_points,
                      bool *complete)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     if (complete)
         *complete = false;
     if (!n || !out || max_points <= 0)
@@ -366,7 +366,7 @@ static int find_path(pl_nav_grid_t *grid, Vector3 from, Vector3 to, Vector3 *out
             int next = nz * n->width + nx;
             if (n->closed[next] == stamp)
                 continue;
-            float cost = n->g[cell] + (d >= 4 ? PL_NAV_SQRT2 : 1.0f);
+            float cost = n->g[cell] + (d >= 4 ? PLIB_NAV_SQRT2 : 1.0f);
             if (n->seen[next] != stamp || cost < n->g[next])
             {
                 n->seen[next] = stamp;
@@ -380,8 +380,8 @@ static int find_path(pl_nav_grid_t *grid, Vector3 from, Vector3 to, Vector3 *out
     int end = found ? goal : best;
     if (end == start)
         return 0;
-    int raw[PL_NAV_MAX_RAW_PATH], raw_count = 0;
-    for (int cell = end; cell >= 0 && raw_count < PL_NAV_MAX_RAW_PATH; cell = n->parent[cell])
+    int raw[PLIB_NAV_MAX_RAW_PATH], raw_count = 0;
+    for (int cell = end; cell >= 0 && raw_count < PLIB_NAV_MAX_RAW_PATH; cell = n->parent[cell])
     {
         raw[raw_count++] = cell;
         if (cell == start)
@@ -414,28 +414,28 @@ static int find_path(pl_nav_grid_t *grid, Vector3 from, Vector3 to, Vector3 *out
         *complete = found && index >= raw_count;
     return count;
 }
-static int last_expansions(const pl_nav_grid_t *grid)
+static int last_expansions(const plib_nav_grid_t *grid)
 {
-    pl_nav_impl_t *n = impl(grid);
+    plib_nav_impl_t *n = impl(grid);
     return n ? n->last_expansions : 0;
 }
 
-static const pl_navigation_api_t navigation_api =
+static const plib_navigation_api_t navigation_api =
 {
     grid_init,     grid_shutdown, set_blocked,     build_components,
     walkable,      component_at,  component_count, nearest_walkable,
     line_walkable, find_path,     last_expansions
 }
 ;
-static const pl_plugin_desc_t navigation_desc =
+static const plib_plugin_desc_t navigation_desc =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION,
-                                                  .name = PL_NAVIGATION_PLUGIN_NAME,
-                                                  .version = PL_NAVIGATION_PLUGIN_VERSION,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION,
+                                                  .name = PLIB_NAVIGATION_PLUGIN_NAME,
+                                                  .version = PLIB_NAVIGATION_PLUGIN_VERSION,
                                                   .api = &navigation_api
                                                   }
                                                   ;
-const pl_plugin_desc_t *pl_navigation_plugin_descriptor(void)
+const plib_plugin_desc_t *plib_navigation_plugin_descriptor(void)
 {
     return &navigation_desc;
 }

@@ -5,16 +5,16 @@
 #include <math.h>
 #include <stddef.h>
 
-#define PL_SYNTH_TWO_PI 6.28318530718f
+#define PLIB_SYNTH_TWO_PI 6.28318530718f
 
 static unsigned int noise_state = 0x2545f491u;
 
-void pl_synth_set_noise_seed(const unsigned int seed)
+void plib_synth_set_noise_seed(const unsigned int seed)
 {
     noise_state = seed != 0u ? seed : 1u;
 }
 
-float pl_synth_noise_sample(void)
+float plib_synth_noise_sample(void)
 {
     noise_state ^= noise_state << 13;
     noise_state ^= noise_state >> 17;
@@ -22,31 +22,31 @@ float pl_synth_noise_sample(void)
     return (float)(noise_state & 0xffffu) / 32767.5f - 1.0f;
 }
 
-static float oscillate(const pl_synth_oscillator_t oscillator, const float phase)
+static float oscillate(const plib_synth_oscillator_t oscillator, const float phase)
 {
     switch (oscillator)
     {
-    case PL_SYNTH_OSCILLATOR_SQUARE:
+    case PLIB_SYNTH_OSCILLATOR_SQUARE:
         return phase < 0.5f ? 1.0f : -1.0f;
-    case PL_SYNTH_OSCILLATOR_SAW:
+    case PLIB_SYNTH_OSCILLATOR_SAW:
         return 2.0f * phase - 1.0f;
-    case PL_SYNTH_OSCILLATOR_TRIANGLE:
+    case PLIB_SYNTH_OSCILLATOR_TRIANGLE:
         return 1.0f - 4.0f * fabsf(phase - 0.5f);
-    case PL_SYNTH_OSCILLATOR_NOISE:
-        return pl_synth_noise_sample();
-    case PL_SYNTH_OSCILLATOR_SINE:
+    case PLIB_SYNTH_OSCILLATOR_NOISE:
+        return plib_synth_noise_sample();
+    case PLIB_SYNTH_OSCILLATOR_SINE:
     default:
-        return sinf(phase * PL_SYNTH_TWO_PI);
+        return sinf(phase * PLIB_SYNTH_TWO_PI);
     }
 }
 
-static float envelope_at(const pl_synth_voice_t *const voice, const float t)
+static float envelope_at(const plib_synth_voice_t *const voice, const float t)
 {
     if (t < voice->attack)
     {
         return t / voice->attack;
     }
-    if (voice->envelope == PL_SYNTH_ENVELOPE_HOLD)
+    if (voice->envelope == PLIB_SYNTH_ENVELOPE_HOLD)
     {
         const float release_start = voice->duration * 0.75f;
         if (t < release_start)
@@ -65,8 +65,8 @@ static float envelope_at(const pl_synth_voice_t *const voice, const float t)
     return powf(decay, curve);
 }
 
-void pl_synth_render_voice(float *const buffer, const int sample_count, const int start_sample,
-                           const pl_synth_voice_t *const voice, const int sample_rate,
+void plib_synth_render_voice(float *const buffer, const int sample_count, const int start_sample,
+                           const plib_synth_voice_t *const voice, const int sample_rate,
                            const bool wrap)
 {
     if (buffer == NULL || voice == NULL || sample_count <= 0 || sample_rate <= 0 ||
@@ -114,12 +114,12 @@ void pl_synth_render_voice(float *const buffer, const int sample_count, const in
         if (voice->vibrato_depth > 0.0f)
         {
             frequency *=
-                1.0f + voice->vibrato_depth * sinf(PL_SYNTH_TWO_PI * voice->vibrato_rate * t);
+                1.0f + voice->vibrato_depth * sinf(PLIB_SYNTH_TWO_PI * voice->vibrato_rate * t);
         }
 
         phase += frequency / (float)sample_rate;
         phase -= floorf(phase);
-        float sample = frequency > 0.0f || voice->oscillator == PL_SYNTH_OSCILLATOR_NOISE
+        float sample = frequency > 0.0f || voice->oscillator == PLIB_SYNTH_OSCILLATOR_NOISE
                            ? oscillate(voice->oscillator, phase)
                            : 0.0f;
         if (filtered)
@@ -131,7 +131,7 @@ void pl_synth_render_voice(float *const buffer, const int sample_count, const in
     }
 }
 
-Wave pl_synth_make_wave(const float *const buffer, const int sample_count, const int sample_rate)
+Wave plib_synth_make_wave(const float *const buffer, const int sample_count, const int sample_rate)
 {
     Wave wave =
     {

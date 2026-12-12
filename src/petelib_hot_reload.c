@@ -25,13 +25,13 @@
 #include <time.h>
 #endif
 
-#define PL_HOT_RELOAD_ERROR_SIZE 256
-#define PL_HOT_RELOAD_COPY_CHUNK 65536
-#define PL_HOT_RELOAD_NO_TIME (-1LL)
-#define PL_MILLISECONDS_PER_SECOND 1000.0
-#define PL_NANOSECONDS_PER_SECOND 1000000000.0
+#define PLIB_HOT_RELOAD_ERROR_SIZE 256
+#define PLIB_HOT_RELOAD_COPY_CHUNK 65536
+#define PLIB_HOT_RELOAD_NO_TIME (-1LL)
+#define PLIB_MILLISECONDS_PER_SECOND 1000.0
+#define PLIB_NANOSECONDS_PER_SECOND 1000000000.0
 
-static char last_error[PL_HOT_RELOAD_ERROR_SIZE] = "";
+static char last_error[PLIB_HOT_RELOAD_ERROR_SIZE] = "";
 
 static void set_error(const char *const message, const char *const detail)
 {
@@ -49,7 +49,7 @@ static long long get_file_write_time(const char *const path)
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (!GetFileAttributesExA(path, GetFileExInfoStandard, &data))
     {
-        return PL_HOT_RELOAD_NO_TIME;
+        return PLIB_HOT_RELOAD_NO_TIME;
     }
     return ((long long)data.ftLastWriteTime.dwHighDateTime << 32) |
            (long long)data.ftLastWriteTime.dwLowDateTime;
@@ -57,7 +57,7 @@ static long long get_file_write_time(const char *const path)
 
 static double get_time_seconds(void)
 {
-    return (double)GetTickCount64() / PL_MILLISECONDS_PER_SECOND;
+    return (double)GetTickCount64() / PLIB_MILLISECONDS_PER_SECOND;
 }
 
 static void *open_library(const char *const path)
@@ -78,7 +78,7 @@ static void close_library(void *const handle)
 
 static const char *get_library_error(void)
 {
-    static char message[PL_HOT_RELOAD_ERROR_SIZE];
+    static char message[PLIB_HOT_RELOAD_ERROR_SIZE];
     snprintf(message, sizeof(message), "Windows error %lu", (unsigned long)GetLastError());
     return message;
 }
@@ -90,7 +90,7 @@ static long long get_file_write_time(const char *const path)
     struct stat info;
     if (stat(path, &info) != 0)
     {
-        return PL_HOT_RELOAD_NO_TIME;
+        return PLIB_HOT_RELOAD_NO_TIME;
     }
     return (long long)info.st_mtime;
 }
@@ -99,7 +99,7 @@ static double get_time_seconds(void)
 {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return (double)now.tv_sec + (double)now.tv_nsec / PL_NANOSECONDS_PER_SECOND;
+    return (double)now.tv_sec + (double)now.tv_nsec / PLIB_NANOSECONDS_PER_SECOND;
 }
 
 static void *open_library(const char *const path)
@@ -144,7 +144,7 @@ static bool copy_file(const char *const from_path, const char *const to_path)
         return false;
     }
 
-    static unsigned char buffer[PL_HOT_RELOAD_COPY_CHUNK];
+    static unsigned char buffer[PLIB_HOT_RELOAD_COPY_CHUNK];
     bool is_ok = true;
     size_t read_count = 0;
     while ((read_count = fread(buffer, 1, sizeof(buffer), source)) > 0)
@@ -192,9 +192,9 @@ static bool make_copy_path(const char *const source_path, const int copy_number,
 
 /* Copies, loads and resolves the entry point of the current build.  On
  * success the module switches to it and the previous build is released. */
-static bool load_current_build(pl_hot_module_t *const module, const long long write_time)
+static bool load_current_build(plib_hot_module_t *const module, const long long write_time)
 {
-    char copy_path[PL_HOT_RELOAD_MAX_PATH];
+    char copy_path[PLIB_HOT_RELOAD_MAX_PATH];
     if (!make_copy_path(module->source_path, module->load_count, copy_path, sizeof(copy_path)))
     {
         set_error("library path too long", module->source_path);
@@ -215,7 +215,7 @@ static bool load_current_build(pl_hot_module_t *const module, const long long wr
         return false;
     }
 
-    const pl_hot_module_entry_fn entry = (pl_hot_module_entry_fn)(size_t)find_symbol(handle, module->entry_symbol);
+    const plib_hot_module_entry_fn entry = (plib_hot_module_entry_fn)(size_t)find_symbol(handle, module->entry_symbol);
 
     const void *const api = (entry != NULL) ? entry() : NULL;
     if (api == NULL)
@@ -258,7 +258,7 @@ static bool load_current_build(pl_hot_module_t *const module, const long long wr
 /* Public API                                                                 */
 /* ========================================================================== */
 
-bool pl_hot_module_load(pl_hot_module_t *const module, const char *const library_path,
+bool plib_hot_module_load(plib_hot_module_t *const module, const char *const library_path,
                         const char *const entry_symbol)
 {
     memset(module, 0, sizeof(*module));
@@ -276,7 +276,7 @@ bool pl_hot_module_load(pl_hot_module_t *const module, const char *const library
     }
 
     const long long write_time = get_file_write_time(module->source_path);
-    if (write_time == PL_HOT_RELOAD_NO_TIME)
+    if (write_time == PLIB_HOT_RELOAD_NO_TIME)
     {
         set_error("library not found", module->source_path);
         return false;
@@ -285,13 +285,13 @@ bool pl_hot_module_load(pl_hot_module_t *const module, const char *const library
     return load_current_build(module, write_time);
 }
 
-void pl_hot_module_set_accept(pl_hot_module_t *const module, const pl_hot_module_accept_fn accept, void *const user)
+void plib_hot_module_set_accept(plib_hot_module_t *const module, const plib_hot_module_accept_fn accept, void *const user)
 {
     module->accept = accept;
     module->accept_user = user;
 }
 
-bool pl_hot_module_poll(pl_hot_module_t *const module)
+bool plib_hot_module_poll(plib_hot_module_t *const module)
 {
     if (module->handle == NULL)
     {
@@ -299,7 +299,7 @@ bool pl_hot_module_poll(pl_hot_module_t *const module)
     }
 
     const long long write_time = get_file_write_time(module->source_path);
-    if (write_time == PL_HOT_RELOAD_NO_TIME || write_time == module->loaded_write_time)
+    if (write_time == PLIB_HOT_RELOAD_NO_TIME || write_time == module->loaded_write_time)
     {
         /* Missing while the linker rewrites it, or unchanged. */
         module->is_change_pending = false;
@@ -315,7 +315,7 @@ bool pl_hot_module_poll(pl_hot_module_t *const module)
         module->pending_since_seconds = now;
         return false;
     }
-    if (now - module->pending_since_seconds < PL_HOT_RELOAD_SETTLE_SECONDS)
+    if (now - module->pending_since_seconds < PLIB_HOT_RELOAD_SETTLE_SECONDS)
     {
         return false;
     }
@@ -330,7 +330,7 @@ bool pl_hot_module_poll(pl_hot_module_t *const module)
     return true;
 }
 
-void pl_hot_module_unload(pl_hot_module_t *const module)
+void plib_hot_module_unload(plib_hot_module_t *const module)
 {
     if (module->handle != NULL)
     {
@@ -342,7 +342,7 @@ void pl_hot_module_unload(pl_hot_module_t *const module)
     module->api = NULL;
 }
 
-const char *pl_hot_module_get_last_error(void)
+const char *plib_hot_module_get_last_error(void)
 {
     return last_error;
 }

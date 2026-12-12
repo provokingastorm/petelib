@@ -4,15 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-void pl_devtools_parse_args(const int argc, char *const argv[], const char *const target_option,
+void plib_devtools_parse_args(const int argc, char *const argv[], const char *const target_option,
                             char *const folder, const size_t folder_size,
-                            pl_devtools_args_t *const out)
+                            plib_devtools_args_t *const out)
 {
     if (out == NULL)
     {
         return;
     }
-    out->mode = PL_DEVTOOLS_MODE_NONE;
+    out->mode = PLIB_DEVTOOLS_MODE_NONE;
     out->verify_target = -1;
     if (folder != NULL && folder_size > 0)
     {
@@ -22,17 +22,17 @@ void pl_devtools_parse_args(const int argc, char *const argv[], const char *cons
     {
         if (strcmp(argv[index], "--verify") == 0)
         {
-            out->mode = PL_DEVTOOLS_MODE_VERIFY;
+            out->mode = PLIB_DEVTOOLS_MODE_VERIFY;
         }
         else if (target_option != NULL && strcmp(argv[index], target_option) == 0 &&
                  index + 1 < argc)
         {
-            out->mode = PL_DEVTOOLS_MODE_VERIFY;
+            out->mode = PLIB_DEVTOOLS_MODE_VERIFY;
             out->verify_target = atoi(argv[++index]) - 1;
         }
         else if (strcmp(argv[index], "--capture") == 0 && index + 1 < argc)
         {
-            out->mode = PL_DEVTOOLS_MODE_CAPTURE;
+            out->mode = PLIB_DEVTOOLS_MODE_CAPTURE;
             if (folder != NULL && folder_size > 0)
             {
                 snprintf(folder, folder_size, "%s", argv[++index]);
@@ -45,7 +45,7 @@ void pl_devtools_parse_args(const int argc, char *const argv[], const char *cons
     }
 }
 
-bool pl_devtools_save_png(Image image, const char *const directory, const char *const name,
+bool plib_devtools_save_png(Image image, const char *const directory, const char *const name,
                           const bool flip_vertical)
 {
     char path[1024];

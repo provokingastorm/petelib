@@ -10,11 +10,11 @@
 
 #include "petelib_plugin.h"
 
-#define PL_PLUGIN_UNVISITED 0
-#define PL_PLUGIN_VISITING 1
-#define PL_PLUGIN_VISITED 2
+#define PLIB_PLUGIN_UNVISITED 0
+#define PLIB_PLUGIN_VISITING 1
+#define PLIB_PLUGIN_VISITED 2
 
-static void set_error(pl_plugin_registry_t *const registry, const char *const format, ...)
+static void set_error(plib_plugin_registry_t *const registry, const char *const format, ...)
 {
     va_list arguments;
     va_start(arguments, format);
@@ -22,7 +22,7 @@ static void set_error(pl_plugin_registry_t *const registry, const char *const fo
     va_end(arguments);
 }
 
-static int find_index(const pl_plugin_registry_t *const registry, const char *const name)
+static int find_index(const plib_plugin_registry_t *const registry, const char *const name)
 {
     for (int index = 0; index < registry->plugin_count; ++index)
     {
@@ -34,10 +34,10 @@ static int find_index(const pl_plugin_registry_t *const registry, const char *co
     return -1;
 }
 
-static int requirement_count(const pl_plugin_desc_t *const desc)
+static int requirement_count(const plib_plugin_desc_t *const desc)
 {
     int count = 0;
-    while (count < PL_PLUGIN_MAX_REQUIRES && desc->requirements[count].name != NULL)
+    while (count < PLIB_PLUGIN_MAX_REQUIRES && desc->requirements[count].name != NULL)
     {
         ++count;
     }
@@ -45,20 +45,20 @@ static int requirement_count(const pl_plugin_desc_t *const desc)
 }
 
 /* Checks a descriptor on its own (not against other plugins). */
-static bool check_desc(pl_plugin_registry_t *const registry, const pl_plugin_desc_t *const desc)
+static bool check_desc(plib_plugin_registry_t *const registry, const plib_plugin_desc_t *const desc)
 {
     if (desc == NULL)
     {
         set_error(registry, "plugin descriptor is NULL");
         return false;
     }
-    if (desc->abi_version != PL_PLUGIN_ABI_VERSION)
+    if (desc->abi_version != PLIB_PLUGIN_ABI_VERSION)
     {
         set_error(registry, "plugin '%s' has ABI version %d, expected %d",
-                  desc->name != NULL ? desc->name : "?", desc->abi_version, PL_PLUGIN_ABI_VERSION);
+                  desc->name != NULL ? desc->name : "?", desc->abi_version, PLIB_PLUGIN_ABI_VERSION);
         return false;
     }
-    if (desc->name == NULL || desc->name[0] == '\0' || strlen(desc->name) >= PL_PLUGIN_MAX_NAME)
+    if (desc->name == NULL || desc->name[0] == '\0' || strlen(desc->name) >= PLIB_PLUGIN_MAX_NAME)
     {
         set_error(registry, "plugin name missing or too long");
         return false;
@@ -66,17 +66,17 @@ static bool check_desc(pl_plugin_registry_t *const registry, const pl_plugin_des
     return true;
 }
 
-static pl_plugin_t *add_plugin(pl_plugin_registry_t *const registry,
-                               const pl_plugin_desc_t *const desc)
+static plib_plugin_t *add_plugin(plib_plugin_registry_t *const registry,
+                               const plib_plugin_desc_t *const desc)
 {
     if (registry->started_count > 0)
     {
         set_error(registry, "cannot add plugin '%s' after start", desc->name);
         return NULL;
     }
-    if (registry->plugin_count >= PL_PLUGIN_MAX)
+    if (registry->plugin_count >= PLIB_PLUGIN_MAX)
     {
-        set_error(registry, "too many plugins (max %d)", PL_PLUGIN_MAX);
+        set_error(registry, "too many plugins (max %d)", PLIB_PLUGIN_MAX);
         return NULL;
     }
     if (find_index(registry, desc->name) >= 0)
@@ -84,7 +84,7 @@ static pl_plugin_t *add_plugin(pl_plugin_registry_t *const registry,
         set_error(registry, "plugin '%s' added twice", desc->name);
         return NULL;
     }
-    pl_plugin_t *const plugin = &registry->plugins[registry->plugin_count];
+    plib_plugin_t *const plugin = &registry->plugins[registry->plugin_count];
     memset(plugin, 0, sizeof(*plugin));
     snprintf(plugin->name, sizeof(plugin->name), "%s", desc->name);
     plugin->desc = desc;
@@ -94,26 +94,26 @@ static pl_plugin_t *add_plugin(pl_plugin_registry_t *const registry,
 }
 
 /* Depth first walk that appends each plugin after its requirements. */
-static bool order_plugin(pl_plugin_registry_t *const registry, const int index,
+static bool order_plugin(plib_plugin_registry_t *const registry, const int index,
                          unsigned char *const marks, int *const order, int *const order_count)
 {
-    if (marks[index] == PL_PLUGIN_VISITED)
+    if (marks[index] == PLIB_PLUGIN_VISITED)
     {
         return true;
     }
-    pl_plugin_t *const plugin = &registry->plugins[index];
-    if (marks[index] == PL_PLUGIN_VISITING)
+    plib_plugin_t *const plugin = &registry->plugins[index];
+    if (marks[index] == PLIB_PLUGIN_VISITING)
     {
         set_error(registry, "plugin '%s' is part of a requirement cycle", plugin->name);
         return false;
     }
-    marks[index] = PL_PLUGIN_VISITING;
+    marks[index] = PLIB_PLUGIN_VISITING;
 
-    const pl_plugin_desc_t *const desc = plugin->desc;
+    const plib_plugin_desc_t *const desc = plugin->desc;
     const int count = requirement_count(desc);
     for (int slot = 0; slot < count; ++slot)
     {
-        const pl_plugin_requirement_t *const need = &desc->requirements[slot];
+        const plib_plugin_requirement_t *const need = &desc->requirements[slot];
         const int other = find_index(registry, need->name);
         if (other < 0)
         {
@@ -133,13 +133,13 @@ static bool order_plugin(pl_plugin_registry_t *const registry, const int index,
         }
     }
 
-    marks[index] = PL_PLUGIN_VISITED;
+    marks[index] = PLIB_PLUGIN_VISITED;
     order[*order_count] = index;
     *order_count += 1;
     return true;
 }
 
-static void stop_plugin(pl_plugin_t *const plugin)
+static void stop_plugin(plib_plugin_t *const plugin)
 {
     if (plugin->is_started && plugin->desc->unload != NULL)
     {
@@ -153,9 +153,9 @@ static void stop_plugin(pl_plugin_t *const plugin)
 /* Hot reload gate: runs on a new build before it replaces the old one. */
 static bool accept_build(const void *const entry_result, void *const user)
 {
-    pl_plugin_t *const plugin = (pl_plugin_t *)user;
-    pl_plugin_registry_t *const registry = plugin->context.registry;
-    const pl_plugin_desc_t *const desc = (const pl_plugin_desc_t *)entry_result;
+    plib_plugin_t *const plugin = (plib_plugin_t *)user;
+    plib_plugin_registry_t *const registry = plugin->context.registry;
+    const plib_plugin_desc_t *const desc = (const plib_plugin_desc_t *)entry_result;
     if (!check_desc(registry, desc))
     {
         return false;
@@ -185,7 +185,7 @@ static bool accept_build(const void *const entry_result, void *const user)
 /* Public API                                                                 */
 /* ========================================================================== */
 
-void pl_plugin_registry_init(pl_plugin_registry_t *const registry, void *const host,
+void plib_plugin_registry_init(plib_plugin_registry_t *const registry, void *const host,
                              const void *const host_services, const int host_services_version)
 {
     memset(registry, 0, sizeof(*registry));
@@ -194,47 +194,47 @@ void pl_plugin_registry_init(pl_plugin_registry_t *const registry, void *const h
     registry->host_services_version = host_services_version;
 }
 
-pl_plugin_t *pl_plugin_add_static(pl_plugin_registry_t *const registry,
-                                  const pl_plugin_desc_t *const desc)
+plib_plugin_t *plib_plugin_add_static(plib_plugin_registry_t *const registry,
+                                  const plib_plugin_desc_t *const desc)
 {
     if (!check_desc(registry, desc))
     {
         return NULL;
     }
-    pl_plugin_t *const plugin = add_plugin(registry, desc);
+    plib_plugin_t *const plugin = add_plugin(registry, desc);
     if (plugin != NULL)
     {
-        plugin->source = PL_PLUGIN_SOURCE_STATIC;
+        plugin->source = PLIB_PLUGIN_SOURCE_STATIC;
     }
     return plugin;
 }
 
-pl_plugin_t *pl_plugin_add_library(pl_plugin_registry_t *const registry, const char *const library_path, const bool hot_reload)
+plib_plugin_t *plib_plugin_add_library(plib_plugin_registry_t *const registry, const char *const library_path, const bool hot_reload)
 {
-    pl_hot_module_t module;
-    if (!pl_hot_module_load(&module, library_path, PL_PLUGIN_ENTRY_SYMBOL))
+    plib_hot_module_t module;
+    if (!plib_hot_module_load(&module, library_path, PLIB_PLUGIN_ENTRY_SYMBOL))
     {
-        set_error(registry, "%s", pl_hot_module_get_last_error());
+        set_error(registry, "%s", plib_hot_module_get_last_error());
         return NULL;
     }
 
-    const pl_plugin_desc_t *const desc = (const pl_plugin_desc_t *)module.api;
+    const plib_plugin_desc_t *const desc = (const plib_plugin_desc_t *)module.api;
 
-    pl_plugin_t *const plugin = check_desc(registry, desc) ? add_plugin(registry, desc) : NULL;
+    plib_plugin_t *const plugin = check_desc(registry, desc) ? add_plugin(registry, desc) : NULL;
     if (plugin == NULL)
     {
-        pl_hot_module_unload(&module);
+        plib_hot_module_unload(&module);
         return NULL;
     }
 
-    plugin->source = PL_PLUGIN_SOURCE_LIBRARY;
+    plugin->source = PLIB_PLUGIN_SOURCE_LIBRARY;
     plugin->hot_reload = hot_reload;
     plugin->module = module;
-    pl_hot_module_set_accept(&plugin->module, accept_build, plugin);
+    plib_hot_module_set_accept(&plugin->module, accept_build, plugin);
     return plugin;
 }
 
-bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
+bool plib_plugin_start_all(plib_plugin_registry_t *const registry)
 {
     if (registry->started_count > 0)
     {
@@ -242,7 +242,7 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
         return false;
     }
 
-    unsigned char marks[PL_PLUGIN_MAX] = { 0 };
+    unsigned char marks[PLIB_PLUGIN_MAX] = { 0 };
 
     int order_count = 0;
     for (int index = 0; index < registry->plugin_count; ++index)
@@ -255,9 +255,9 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
 
     for (int slot = 0; slot < order_count; ++slot)
     {
-        pl_plugin_t *const plugin = &registry->plugins[registry->start_order[slot]];
-        const pl_plugin_desc_t *const desc = plugin->desc;
-        pl_plugin_context_t *const context = &plugin->context;
+        plib_plugin_t *const plugin = &registry->plugins[registry->start_order[slot]];
+        const plib_plugin_desc_t *const desc = plugin->desc;
+        plib_plugin_context_t *const context = &plugin->context;
         context->registry = registry;
         context->host = registry->host;
         context->host_services = registry->host_services;
@@ -275,7 +275,7 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
         }
 
         /* Started before load so the plugin can find itself and its
-         * requirements with pl_plugin_get_api. */
+         * requirements with plib_plugin_get_api. */
         plugin->is_started = context->state != NULL || desc->state_size == 0;
         if (plugin->is_started && desc->load != NULL && !desc->load(context))
         {
@@ -301,22 +301,22 @@ bool pl_plugin_start_all(pl_plugin_registry_t *const registry)
     return true;
 }
 
-int pl_plugin_poll(pl_plugin_registry_t *const registry, int *const failures)
+int plib_plugin_poll(plib_plugin_registry_t *const registry, int *const failures)
 {
     int reloaded = 0;
     int failed = 0;
 
     for (int index = 0; index < registry->plugin_count; ++index)
     {
-        pl_plugin_t *const plugin = &registry->plugins[index];
-        if (!plugin->is_started || plugin->source != PL_PLUGIN_SOURCE_LIBRARY ||
+        plib_plugin_t *const plugin = &registry->plugins[index];
+        if (!plugin->is_started || plugin->source != PLIB_PLUGIN_SOURCE_LIBRARY ||
             !plugin->hot_reload)
         {
             continue;
         }
 
         const int load_count = plugin->module.load_count;
-        if (!pl_hot_module_poll(&plugin->module))
+        if (!plib_hot_module_poll(&plugin->module))
         {
             if (plugin->module.load_count != load_count)
             {
@@ -325,7 +325,7 @@ int pl_plugin_poll(pl_plugin_registry_t *const registry, int *const failures)
             continue;
         }
 
-        plugin->desc = (const pl_plugin_desc_t *)plugin->module.api;
+        plugin->desc = (const plib_plugin_desc_t *)plugin->module.api;
         plugin->api = plugin->desc->api;
         plugin->reload_count += 1;
         reloaded += 1;
@@ -345,7 +345,7 @@ int pl_plugin_poll(pl_plugin_registry_t *const registry, int *const failures)
     return reloaded;
 }
 
-void pl_plugin_stop_all(pl_plugin_registry_t *const registry)
+void plib_plugin_stop_all(plib_plugin_registry_t *const registry)
 {
     for (int slot = registry->started_count - 1; slot >= 0; --slot)
     {
@@ -354,23 +354,23 @@ void pl_plugin_stop_all(pl_plugin_registry_t *const registry)
 
     for (int index = 0; index < registry->plugin_count; ++index)
     {
-        pl_plugin_t *const plugin = &registry->plugins[index];
-        if (plugin->source == PL_PLUGIN_SOURCE_LIBRARY)
+        plib_plugin_t *const plugin = &registry->plugins[index];
+        if (plugin->source == PLIB_PLUGIN_SOURCE_LIBRARY)
         {
-            pl_hot_module_unload(&plugin->module);
+            plib_hot_module_unload(&plugin->module);
         }
     }
 
-    pl_plugin_registry_init(registry, registry->host, registry->host_services, registry->host_services_version);
+    plib_plugin_registry_init(registry, registry->host, registry->host_services, registry->host_services_version);
 }
 
-pl_plugin_t *pl_plugin_find(pl_plugin_registry_t *const registry, const char *const name)
+plib_plugin_t *plib_plugin_find(plib_plugin_registry_t *const registry, const char *const name)
 {
     const int index = find_index(registry, name);
     return index >= 0 ? &registry->plugins[index] : NULL;
 }
 
-const void *pl_plugin_get_api(const pl_plugin_registry_t *const registry, const char *const name, const int min_version)
+const void *plib_plugin_get_api(const plib_plugin_registry_t *const registry, const char *const name, const int min_version)
 {
     const int index = find_index(registry, name);
     if (index < 0)
@@ -378,7 +378,7 @@ const void *pl_plugin_get_api(const pl_plugin_registry_t *const registry, const 
         return NULL;
     }
 
-    const pl_plugin_t *const plugin = &registry->plugins[index];
+    const plib_plugin_t *const plugin = &registry->plugins[index];
     if (!plugin->is_started || plugin->desc->version < min_version)
     {
         return NULL;
@@ -387,7 +387,7 @@ const void *pl_plugin_get_api(const pl_plugin_registry_t *const registry, const 
     return plugin->api;
 }
 
-const char *pl_plugin_get_error(const pl_plugin_registry_t *const registry)
+const char *plib_plugin_get_error(const plib_plugin_registry_t *const registry)
 {
     return registry->error;
 }

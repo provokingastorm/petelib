@@ -23,7 +23,7 @@
  *   petelib_aseprite.h    Aseprite (.ase) loader, sprite atlas and tag player
  *
  * Conventions (same as the games)
- *   - Every public identifier is snake_case with a `pl_` prefix.
+ *   - Every public identifier is snake_case with a `plib_` prefix.
  *   - Tiny value types (Vector2, Color, int, float) are passed by value.
  *   - No game specific constants: anything tunable is a parameter.
  * ----------------------------------------------------------------------------

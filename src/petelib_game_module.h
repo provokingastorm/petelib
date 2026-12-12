@@ -11,11 +11,11 @@ extern "C"
 {
 #endif
 
-#define PL_GAME_MODULE_API_VERSION 1
-#define PL_GAME_MODULE_ENTRY_SYMBOL "pl_game_module_entry"
-#define PL_GAME_MODULE_TITLE_MAX 128
+#define PLIB_GAME_MODULE_API_VERSION 1
+#define PLIB_GAME_MODULE_ENTRY_SYMBOL "plib_game_module_entry"
+#define PLIB_GAME_MODULE_TITLE_MAX 128
 
-    typedef struct pl_game_module_config_s
+    typedef struct plib_game_module_config_s
     {
         bool windowed;
         int width;
@@ -24,32 +24,32 @@ extern "C"
         int exit_key;
         unsigned int window_flags;
         bool audio_device;
-        char title[PL_GAME_MODULE_TITLE_MAX];
-    } pl_game_module_config_t;
+        char title[PLIB_GAME_MODULE_TITLE_MAX];
+    } plib_game_module_config_t;
 
-    typedef struct pl_game_module_api_s
+    typedef struct plib_game_module_api_s
     {
         int api_version;
         int state_version;
         size_t state_size;
-        bool (*configure)(int argc, char **argv, void *state, pl_game_module_config_t *config);
+        bool (*configure)(int argc, char **argv, void *state, plib_game_module_config_t *config);
         bool (*init)(void *state);
         bool (*frame)(void *state, float delta_seconds);
         void (*shutdown)(void *state);
         int (*exit_code)(const void *state);
-    } pl_game_module_api_t;
+    } plib_game_module_api_t;
 
 #if defined(_WIN32)
-#define PL_GAME_MODULE_EXPORT __declspec(dllexport)
+#define PLIB_GAME_MODULE_EXPORT __declspec(dllexport)
 #elif defined(__GNUC__)
-#define PL_GAME_MODULE_EXPORT __attribute__((visibility("default")))
+#define PLIB_GAME_MODULE_EXPORT __attribute__((visibility("default")))
 #else
-#define PL_GAME_MODULE_EXPORT
+#define PLIB_GAME_MODULE_EXPORT
 #endif
 
-#define PL_GAME_MODULE_DEFINE_ENTRY(api_pointer)                                                   \
-    PL_GAME_MODULE_EXPORT const void *pl_game_module_entry(void);                                  \
-    PL_GAME_MODULE_EXPORT const void *pl_game_module_entry(void)                                   \
+#define PLIB_GAME_MODULE_DEFINE_ENTRY(api_pointer)                                                   \
+    PLIB_GAME_MODULE_EXPORT const void *plib_game_module_entry(void);                                  \
+    PLIB_GAME_MODULE_EXPORT const void *plib_game_module_entry(void)                                   \
     {                                                                                              \
         return (const void *)(api_pointer);                                                        \
     }

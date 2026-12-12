@@ -36,7 +36,7 @@ static const test_services_t services =
 }
 ;
 
-static void record(const pl_plugin_context_t *const context, const char letter)
+static void record(const plib_plugin_context_t *const context, const char letter)
 {
     test_host_t *const host = (test_host_t *)context->host;
     if (host->log_length < (int)sizeof(host->log) - 1)
@@ -79,22 +79,22 @@ typedef struct test_state_s
     int sum;
 } test_state_t;
 
-static bool load_a(const pl_plugin_context_t *const context)
+static bool load_a(const plib_plugin_context_t *const context)
 {
     record(context, 'A');
     return true;
 }
 
-static void unload_a(const pl_plugin_context_t *const context)
+static void unload_a(const plib_plugin_context_t *const context)
 {
     record(context, 'a');
 }
 
 /* B needs A: it can reach A's API and the host services while loading. */
-static bool load_b(const pl_plugin_context_t *const context)
+static bool load_b(const plib_plugin_context_t *const context)
 {
     record(context, 'B');
-    const test_api_t *const a = (const test_api_t *)pl_plugin_get_api(context->registry, "a", 1);
+    const test_api_t *const a = (const test_api_t *)plib_plugin_get_api(context->registry, "a", 1);
     const test_services_t *const host_services = (const test_services_t *)context->host_services;
     test_state_t *const state = (test_state_t *)context->state;
     if (a == NULL || state == NULL || state->loads != 0)
@@ -106,14 +106,14 @@ static bool load_b(const pl_plugin_context_t *const context)
     return !((test_host_t *)context->host)->fail_load_of_b;
 }
 
-static void unload_b(const pl_plugin_context_t *const context)
+static void unload_b(const plib_plugin_context_t *const context)
 {
     record(context, 'b');
 }
 
-static const pl_plugin_desc_t desc_a =
+static const plib_plugin_desc_t desc_a =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION,
     .name = "a",
     .version = 2,
     .api = &api_a,
@@ -122,9 +122,9 @@ static const pl_plugin_desc_t desc_a =
 }
 ;
 
-static const pl_plugin_desc_t desc_b =
+static const plib_plugin_desc_t desc_b =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION,
     .name = "b",
     .version = 1,
     .api = &api_b,
@@ -141,9 +141,9 @@ static const pl_plugin_desc_t desc_b =
 }
 ;
 
-static const pl_plugin_desc_t desc_needs_new_a =
+static const plib_plugin_desc_t desc_needs_new_a =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION,
     .name = "c",
     .version = 1,
     .requirements =
@@ -156,9 +156,9 @@ static const pl_plugin_desc_t desc_needs_new_a =
 }
 ;
 
-static const pl_plugin_desc_t desc_needs_missing =
+static const plib_plugin_desc_t desc_needs_missing =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION,
     .name = "d",
     .version = 1,
     .requirements =
@@ -171,16 +171,16 @@ static const pl_plugin_desc_t desc_needs_missing =
 }
 ;
 
-static const pl_plugin_desc_t desc_wrong_abi =
+static const plib_plugin_desc_t desc_wrong_abi =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION + 1,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION + 1,
     .name = "e",
 }
 ;
 
-static const pl_plugin_desc_t desc_loop_x =
+static const plib_plugin_desc_t desc_loop_x =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION,
     .name = "x",
     .requirements =
     {
@@ -192,9 +192,9 @@ static const pl_plugin_desc_t desc_loop_x =
 }
 ;
 
-static const pl_plugin_desc_t desc_loop_y =
+static const plib_plugin_desc_t desc_loop_y =
 {
-    .abi_version = PL_PLUGIN_ABI_VERSION,
+    .abi_version = PLIB_PLUGIN_ABI_VERSION,
     .name = "y",
     .requirements =
     {
@@ -206,33 +206,33 @@ static const pl_plugin_desc_t desc_loop_y =
 }
 ;
 
-static pl_plugin_registry_t registry;
+static plib_plugin_registry_t registry;
 
 static void test_order_state_and_lookup(void)
 {
     test_host_t host = { 0 };
 
-    pl_plugin_registry_init(&registry, &host, &services, 1);
+    plib_plugin_registry_init(&registry, &host, &services, 1);
 
     /* Added out of order: B must still start after A. */
-    CHECK(pl_plugin_add_static(&registry, &desc_b) != NULL);
-    CHECK(pl_plugin_add_static(&registry, &desc_a) != NULL);
-    CHECK(pl_plugin_add_static(&registry, &desc_a) == NULL); /* duplicate */
-    CHECK(pl_plugin_get_api(&registry, "a", 0) == NULL);     /* not started */
+    CHECK(plib_plugin_add_static(&registry, &desc_b) != NULL);
+    CHECK(plib_plugin_add_static(&registry, &desc_a) != NULL);
+    CHECK(plib_plugin_add_static(&registry, &desc_a) == NULL); /* duplicate */
+    CHECK(plib_plugin_get_api(&registry, "a", 0) == NULL);     /* not started */
 
-    CHECK(pl_plugin_start_all(&registry));
+    CHECK(plib_plugin_start_all(&registry));
     CHECK(strcmp(host.log, "AB") == 0);
-    CHECK(pl_plugin_get_api(&registry, "a", 2) == &api_a);
-    CHECK(pl_plugin_get_api(&registry, "a", 3) == NULL); /* too old */
-    CHECK(pl_plugin_get_api(&registry, "zzz", 0) == NULL);
+    CHECK(plib_plugin_get_api(&registry, "a", 2) == &api_a);
+    CHECK(plib_plugin_get_api(&registry, "a", 3) == NULL); /* too old */
+    CHECK(plib_plugin_get_api(&registry, "zzz", 0) == NULL);
 
-    pl_plugin_t *const b = pl_plugin_find(&registry, "b");
-    CHECK(b != NULL && b->source == PL_PLUGIN_SOURCE_STATIC);
+    plib_plugin_t *const b = plib_plugin_find(&registry, "b");
+    CHECK(b != NULL && b->source == PLIB_PLUGIN_SOURCE_STATIC);
     const test_state_t *const state = (const test_state_t *)b->context.state;
     CHECK(state != NULL && state->loads == 1 && state->sum == 11);
-    CHECK(pl_plugin_add_static(&registry, &desc_needs_new_a) == NULL); /* started */
+    CHECK(plib_plugin_add_static(&registry, &desc_needs_new_a) == NULL); /* started */
 
-    pl_plugin_stop_all(&registry);
+    plib_plugin_stop_all(&registry);
     CHECK(strcmp(host.log, "ABba") == 0);
     CHECK(registry.plugin_count == 0);
 }
@@ -241,27 +241,27 @@ static void test_requirement_failures(void)
 {
     test_host_t host = { 0 };
 
-    pl_plugin_registry_init(&registry, &host, NULL, 0);
-    CHECK(pl_plugin_add_static(&registry, &desc_wrong_abi) == NULL);
-    CHECK(strstr(pl_plugin_get_error(&registry), "ABI") != NULL);
+    plib_plugin_registry_init(&registry, &host, NULL, 0);
+    CHECK(plib_plugin_add_static(&registry, &desc_wrong_abi) == NULL);
+    CHECK(strstr(plib_plugin_get_error(&registry), "ABI") != NULL);
 
-    CHECK(pl_plugin_add_static(&registry, &desc_a) != NULL);
-    CHECK(pl_plugin_add_static(&registry, &desc_needs_new_a) != NULL);
-    CHECK(!pl_plugin_start_all(&registry));
-    CHECK(strstr(pl_plugin_get_error(&registry), "version 3") != NULL);
+    CHECK(plib_plugin_add_static(&registry, &desc_a) != NULL);
+    CHECK(plib_plugin_add_static(&registry, &desc_needs_new_a) != NULL);
+    CHECK(!plib_plugin_start_all(&registry));
+    CHECK(strstr(plib_plugin_get_error(&registry), "version 3") != NULL);
     CHECK(host.log_length == 0); /* nothing loaded */
-    pl_plugin_stop_all(&registry);
+    plib_plugin_stop_all(&registry);
 
-    CHECK(pl_plugin_add_static(&registry, &desc_needs_missing) != NULL);
-    CHECK(!pl_plugin_start_all(&registry));
-    CHECK(strstr(pl_plugin_get_error(&registry), "missing") != NULL);
-    pl_plugin_stop_all(&registry);
+    CHECK(plib_plugin_add_static(&registry, &desc_needs_missing) != NULL);
+    CHECK(!plib_plugin_start_all(&registry));
+    CHECK(strstr(plib_plugin_get_error(&registry), "missing") != NULL);
+    plib_plugin_stop_all(&registry);
 
-    CHECK(pl_plugin_add_static(&registry, &desc_loop_x) != NULL);
-    CHECK(pl_plugin_add_static(&registry, &desc_loop_y) != NULL);
-    CHECK(!pl_plugin_start_all(&registry));
-    CHECK(strstr(pl_plugin_get_error(&registry), "cycle") != NULL);
-    pl_plugin_stop_all(&registry);
+    CHECK(plib_plugin_add_static(&registry, &desc_loop_x) != NULL);
+    CHECK(plib_plugin_add_static(&registry, &desc_loop_y) != NULL);
+    CHECK(!plib_plugin_start_all(&registry));
+    CHECK(strstr(plib_plugin_get_error(&registry), "cycle") != NULL);
+    plib_plugin_stop_all(&registry);
 }
 
 static void test_failed_load_unwinds(void)
@@ -269,14 +269,14 @@ static void test_failed_load_unwinds(void)
     test_host_t host = { 0 };
 
     host.fail_load_of_b = true;
-    pl_plugin_registry_init(&registry, &host, &services, 1);
-    CHECK(pl_plugin_add_static(&registry, &desc_a) != NULL);
-    CHECK(pl_plugin_add_static(&registry, &desc_b) != NULL);
-    CHECK(!pl_plugin_start_all(&registry));
+    plib_plugin_registry_init(&registry, &host, &services, 1);
+    CHECK(plib_plugin_add_static(&registry, &desc_a) != NULL);
+    CHECK(plib_plugin_add_static(&registry, &desc_b) != NULL);
+    CHECK(!plib_plugin_start_all(&registry));
     CHECK(strcmp(host.log, "ABa") == 0); /* A unloaded again, B never was */
     CHECK(registry.started_count == 0);
-    CHECK(pl_plugin_get_api(&registry, "a", 0) == NULL);
-    pl_plugin_stop_all(&registry);
+    CHECK(plib_plugin_get_api(&registry, "a", 0) == NULL);
+    plib_plugin_stop_all(&registry);
     CHECK(strcmp(host.log, "ABa") == 0); /* nothing unloaded twice */
 }
 
@@ -284,12 +284,12 @@ static void test_missing_library(void)
 {
     test_host_t host = { 0 };
 
-    pl_plugin_registry_init(&registry, &host, NULL, 0);
-    CHECK(pl_plugin_add_library(&registry, "no_such_plugin_library.dll", true) == NULL);
-    CHECK(strstr(pl_plugin_get_error(&registry), "not found") != NULL);
+    plib_plugin_registry_init(&registry, &host, NULL, 0);
+    CHECK(plib_plugin_add_library(&registry, "no_such_plugin_library.dll", true) == NULL);
+    CHECK(strstr(plib_plugin_get_error(&registry), "not found") != NULL);
     CHECK(registry.plugin_count == 0);
     int failures = -1;
-    CHECK(pl_plugin_poll(&registry, &failures) == 0 && failures == 0);
+    CHECK(plib_plugin_poll(&registry, &failures) == 0 && failures == 0);
 }
 
 int main(void)

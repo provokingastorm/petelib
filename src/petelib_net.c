@@ -61,7 +61,7 @@ static bool startup(void)
 }
 #endif
 
-bool pl_net_socket_open(pl_net_socket_t *const sock, const unsigned short port)
+bool plib_net_socket_open(plib_net_socket_t *const sock, const unsigned short port)
 {
     memset(sock, 0, sizeof(*sock));
     if (!startup())
@@ -118,7 +118,7 @@ bool pl_net_socket_open(pl_net_socket_t *const sock, const unsigned short port)
     return true;
 }
 
-void pl_net_socket_close(pl_net_socket_t *const sock)
+void plib_net_socket_close(plib_net_socket_t *const sock)
 {
     if (sock->open)
     {
@@ -131,7 +131,7 @@ void pl_net_socket_close(pl_net_socket_t *const sock)
     sock->open = false;
 }
 
-static struct sockaddr_in to_sockaddr(const pl_net_address_t *const address)
+static struct sockaddr_in to_sockaddr(const plib_net_address_t *const address)
 {
     struct sockaddr_in out;
     memset(&out, 0, sizeof(out));
@@ -141,7 +141,7 @@ static struct sockaddr_in to_sockaddr(const pl_net_address_t *const address)
     return out;
 }
 
-bool pl_net_send(pl_net_socket_t *const sock, const pl_net_address_t *const to,
+bool plib_net_send(plib_net_socket_t *const sock, const plib_net_address_t *const to,
                  const void *const data, const int size)
 {
     if (!sock->open || size <= 0)
@@ -159,7 +159,7 @@ bool pl_net_send(pl_net_socket_t *const sock, const pl_net_address_t *const to,
     return sent == size;
 }
 
-int pl_net_receive(pl_net_socket_t *const sock, pl_net_address_t *const from, void *const buffer,
+int plib_net_receive(plib_net_socket_t *const sock, plib_net_address_t *const from, void *const buffer,
                    const int capacity)
 {
     if (!sock->open)
@@ -186,8 +186,8 @@ int pl_net_receive(pl_net_socket_t *const sock, pl_net_address_t *const from, vo
     return received;
 }
 
-bool pl_net_resolve(const char *const text, const unsigned short default_port,
-                    pl_net_address_t *const out)
+bool plib_net_resolve(const char *const text, const unsigned short default_port,
+                    plib_net_address_t *const out)
 {
     if (text == NULL || !startup())
     {
@@ -228,19 +228,19 @@ bool pl_net_resolve(const char *const text, const unsigned short default_port,
     return true;
 }
 
-bool pl_net_address_equal(const pl_net_address_t a, const pl_net_address_t b)
+bool plib_net_address_equal(const plib_net_address_t a, const plib_net_address_t b)
 {
     return a.host == b.host && a.port == b.port;
 }
 
-void pl_net_address_text(const pl_net_address_t address, char *const buffer, const int buffer_size)
+void plib_net_address_text(const plib_net_address_t address, char *const buffer, const int buffer_size)
 {
     snprintf(buffer, (size_t)buffer_size, "%u.%u.%u.%u:%u", (address.host >> 24) & 255u,
              (address.host >> 16) & 255u, (address.host >> 8) & 255u, address.host & 255u,
              (unsigned int)address.port);
 }
 
-int pl_net_local_addresses(pl_net_address_t *const out, const int capacity)
+int plib_net_local_addresses(plib_net_address_t *const out, const int capacity)
 {
     int count = 0;
     if (!startup())
@@ -301,7 +301,7 @@ int pl_net_local_addresses(pl_net_address_t *const out, const int capacity)
     return count;
 }
 
-double pl_net_time_seconds(void)
+double plib_net_time_seconds(void)
 {
 #if defined(_WIN32)
     static LARGE_INTEGER frequency;
@@ -319,7 +319,7 @@ double pl_net_time_seconds(void)
 #endif
 }
 
-void pl_net_sleep_seconds(const double seconds)
+void plib_net_sleep_seconds(const double seconds)
 {
     if (seconds <= 0.0)
     {

@@ -583,7 +583,7 @@ typedef struct cel_load_s
 
 typedef struct loader_s
 {
-    pl_aseprite_t *ase;
+    plib_aseprite_t *ase;
     cel_load_t *cel_info;
     int cel_capacity;
     int layer_capacity;
@@ -618,7 +618,7 @@ static bool grow(void **const items, int *const capacity, const int needed,
     return true;
 }
 
-static bool set_palette_size(pl_aseprite_t *const ase, const int count)
+static bool set_palette_size(plib_aseprite_t *const ase, const int count)
 {
     if (count <= ase->palette_count)
     {
@@ -719,14 +719,14 @@ static void parse_palette(loader_t *const l, reader_t *const r)
 
 static void parse_layer(loader_t *const l, reader_t *const r)
 {
-    pl_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = l->ase;
     if (!grow((void **)&ase->layers, &l->layer_capacity, ase->layer_count + 1,
-              sizeof(pl_aseprite_layer_t)))
+              sizeof(plib_aseprite_layer_t)))
     {
         l->error = "out of memory";
         return;
     }
-    pl_aseprite_layer_t *const layer = &ase->layers[ase->layer_count];
+    plib_aseprite_layer_t *const layer = &ase->layers[ase->layer_count];
     const unsigned int flags = read_u16(r);
     const unsigned int type = read_u16(r);
     const int child_level = (int)read_u16(r);
@@ -736,7 +736,7 @@ static void parse_layer(loader_t *const l, reader_t *const r)
     read_skip(r, 3);
     read_string(r, layer->name, sizeof(layer->name));
     layer->tileset = -1;
-    if (type == PL_ASEPRITE_LAYER_TILEMAP)
+    if (type == PLIB_ASEPRITE_LAYER_TILEMAP)
     {
         layer->tileset = (int)read_u32(r);
     }
@@ -745,7 +745,7 @@ static void parse_layer(loader_t *const l, reader_t *const r)
         return;
     }
 
-    layer->type = type <= 2 ? (pl_aseprite_layer_type_t)type : PL_ASEPRITE_LAYER_IMAGE;
+    layer->type = type <= 2 ? (plib_aseprite_layer_type_t)type : PLIB_ASEPRITE_LAYER_IMAGE;
     layer->child_level = child_level;
     layer->opacity = l->layer_opacity_valid ? (int)opacity : 255;
     layer->visible = (flags & LAYER_FLAG_VISIBLE) != 0;
@@ -766,7 +766,7 @@ static void parse_layer(loader_t *const l, reader_t *const r)
 static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_end,
                       const int frame)
 {
-    pl_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = l->ase;
     const int layer = (int)read_u16(r);
     const int x = read_s16(r);
     const int y = read_s16(r);
@@ -790,7 +790,7 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
 
     const int old_capacity = l->cel_capacity;
     if (!grow((void **)&ase->cels, &l->cel_capacity, ase->cel_count + 1,
-              sizeof(pl_aseprite_cel_t)))
+              sizeof(plib_aseprite_cel_t)))
     {
         l->error = "out of memory";
         return;
@@ -802,7 +802,7 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
         return;
     }
 
-    pl_aseprite_cel_t *const cel = &ase->cels[ase->cel_count];
+    plib_aseprite_cel_t *const cel = &ase->cels[ase->cel_count];
     cel_load_t *const info = &l->cel_info[ase->cel_count];
     memset(cel, 0, sizeof(*cel));
     memset(info, 0, sizeof(*info));
@@ -887,15 +887,15 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
 
 static void parse_tags(loader_t *const l, reader_t *const r)
 {
-    pl_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = l->ase;
     const int count = (int)read_u16(r);
     read_skip(r, 8);
     if (!r->ok || count == 0)
     {
         return;
     }
-    pl_aseprite_tag_t *const tags = (pl_aseprite_tag_t *)realloc(
-        ase->tags, (size_t)(ase->tag_count + count) * sizeof(pl_aseprite_tag_t));
+    plib_aseprite_tag_t *const tags = (plib_aseprite_tag_t *)realloc(
+        ase->tags, (size_t)(ase->tag_count + count) * sizeof(plib_aseprite_tag_t));
     if (tags == NULL)
     {
         l->error = "out of memory";
@@ -904,7 +904,7 @@ static void parse_tags(loader_t *const l, reader_t *const r)
     ase->tags = tags;
     for (int i = 0; i < count && r->ok; ++i)
     {
-        pl_aseprite_tag_t *const tag = &ase->tags[ase->tag_count];
+        plib_aseprite_tag_t *const tag = &ase->tags[ase->tag_count];
         memset(tag, 0, sizeof(*tag));
         tag->from = (int)read_u16(r);
         tag->to = (int)read_u16(r);
@@ -917,7 +917,7 @@ static void parse_tags(loader_t *const l, reader_t *const r)
         tag->color.a = 255;
         read_skip(r, 1);
         read_string(r, tag->name, sizeof(tag->name));
-        tag->direction = direction <= 3 ? (pl_aseprite_direction_t)direction : PL_ASEPRITE_FORWARD;
+        tag->direction = direction <= 3 ? (plib_aseprite_direction_t)direction : PLIB_ASEPRITE_FORWARD;
         if (!r->ok)
         {
             break;
@@ -933,11 +933,11 @@ static void parse_tags(loader_t *const l, reader_t *const r)
 
 static void parse_slice(loader_t *const l, reader_t *const r)
 {
-    pl_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = l->ase;
     const int key_count = (int)read_u32(r);
     const unsigned int flags = read_u32(r);
     read_skip(r, 4);
-    pl_aseprite_slice_t slice;
+    plib_aseprite_slice_t slice;
     memset(&slice, 0, sizeof(slice));
     read_string(r, slice.name, sizeof(slice.name));
     if (!r->ok || key_count <= 0 || key_count > 65536)
@@ -946,9 +946,9 @@ static void parse_slice(loader_t *const l, reader_t *const r)
     }
     slice.has_center = (flags & 1u) != 0;
     slice.has_pivot = (flags & 2u) != 0;
-    slice.keys = (pl_aseprite_slice_key_t *)calloc((size_t)key_count, sizeof(*slice.keys));
-    pl_aseprite_slice_t *const slices = (pl_aseprite_slice_t *)realloc(
-        ase->slices, (size_t)(ase->slice_count + 1) * sizeof(pl_aseprite_slice_t));
+    slice.keys = (plib_aseprite_slice_key_t *)calloc((size_t)key_count, sizeof(*slice.keys));
+    plib_aseprite_slice_t *const slices = (plib_aseprite_slice_t *)realloc(
+        ase->slices, (size_t)(ase->slice_count + 1) * sizeof(plib_aseprite_slice_t));
     if (slice.keys == NULL || slices == NULL)
     {
         free(slice.keys);
@@ -962,7 +962,7 @@ static void parse_slice(loader_t *const l, reader_t *const r)
     ase->slices = slices;
     for (int i = 0; i < key_count && r->ok; ++i)
     {
-        pl_aseprite_slice_key_t *const key = &slice.keys[i];
+        plib_aseprite_slice_key_t *const key = &slice.keys[i];
         key->frame = (int)read_u32(r);
         key->bounds.x = (float)read_s32(r);
         key->bounds.y = (float)read_s32(r);
@@ -987,14 +987,14 @@ static void parse_slice(loader_t *const l, reader_t *const r)
 
 static void parse_tileset(loader_t *const l, reader_t *const r, const size_t chunk_end)
 {
-    pl_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = l->ase;
     const int id = (int)read_u32(r);
     const unsigned int flags = read_u32(r);
     const int tile_count = (int)read_u32(r);
     const int tile_width = (int)read_u16(r);
     const int tile_height = (int)read_u16(r);
     read_skip(r, 2 + 14);
-    char name[PL_ASEPRITE_NAME_MAX];
+    char name[PLIB_ASEPRITE_NAME_MAX];
     read_string(r, name, sizeof(name));
     if (!r->ok || id < 0 || id > 4096)
     {
@@ -1005,7 +1005,7 @@ static void parse_tileset(loader_t *const l, reader_t *const r, const size_t chu
         read_skip(r, 8); /* external tileset: not supported, tiles stay empty */
     }
     if (!grow((void **)&ase->tilesets, &l->tileset_capacity, id + 1,
-              sizeof(pl_aseprite_tileset_t)))
+              sizeof(plib_aseprite_tileset_t)))
     {
         l->error = "out of memory";
         return;
@@ -1014,7 +1014,7 @@ static void parse_tileset(loader_t *const l, reader_t *const r, const size_t chu
     {
         ase->tileset_count = id + 1;
     }
-    pl_aseprite_tileset_t *const tileset = &ase->tilesets[id];
+    plib_aseprite_tileset_t *const tileset = &ase->tilesets[id];
     free(tileset->pixels);
     memset(tileset, 0, sizeof(*tileset));
     memcpy(tileset->name, name, sizeof(name));
@@ -1048,7 +1048,7 @@ static void parse_tileset(loader_t *const l, reader_t *const r, const size_t chu
 }
 
 /* Raw pixels of the file's color depth -> RGBA8. */
-static unsigned char *to_rgba(const pl_aseprite_t *const ase, const unsigned char *const src,
+static unsigned char *to_rgba(const plib_aseprite_t *const ase, const unsigned char *const src,
                               const size_t pixel_count, const bool keep_index_opaque)
 {
     unsigned char *const dst = (unsigned char *)malloc(pixel_count * 4);
@@ -1087,17 +1087,17 @@ static unsigned char *to_rgba(const pl_aseprite_t *const ase, const unsigned cha
 }
 
 /* Expands a tilemap cel (tile entries) into an RGBA image. */
-static unsigned char *tilemap_to_rgba(const pl_aseprite_t *const ase,
-                                      const pl_aseprite_cel_t *const cel,
+static unsigned char *tilemap_to_rgba(const plib_aseprite_t *const ase,
+                                      const plib_aseprite_cel_t *const cel,
                                       const cel_load_t *const info, int *const out_width,
                                       int *const out_height)
 {
-    const pl_aseprite_layer_t *const layer = &ase->layers[cel->layer];
+    const plib_aseprite_layer_t *const layer = &ase->layers[cel->layer];
     if (layer->tileset < 0 || layer->tileset >= ase->tileset_count)
     {
         return NULL;
     }
-    const pl_aseprite_tileset_t *const tileset = &ase->tilesets[layer->tileset];
+    const plib_aseprite_tileset_t *const tileset = &ase->tilesets[layer->tileset];
     const int tw = tileset->tile_width;
     const int th = tileset->tile_height;
     if (tw <= 0 || th <= 0)
@@ -1155,8 +1155,8 @@ static unsigned char *tilemap_to_rgba(const pl_aseprite_t *const ase,
 
 static int compare_cels(const void *const a, const void *const b)
 {
-    const pl_aseprite_cel_t *const ca = (const pl_aseprite_cel_t *)a;
-    const pl_aseprite_cel_t *const cb = (const pl_aseprite_cel_t *)b;
+    const plib_aseprite_cel_t *const ca = (const plib_aseprite_cel_t *)a;
+    const plib_aseprite_cel_t *const cb = (const plib_aseprite_cel_t *)b;
     if (ca->frame != cb->frame)
     {
         return ca->frame < cb->frame ? -1 : 1;
@@ -1177,11 +1177,11 @@ static int compare_cels(const void *const a, const void *const b)
 /* Second pass: everything to RGBA, links resolved, cels in draw order. */
 static bool finish_load(loader_t *const l)
 {
-    pl_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = l->ase;
 
     for (int i = 0; i < ase->tileset_count; ++i)
     {
-        pl_aseprite_tileset_t *const tileset = &ase->tilesets[i];
+        plib_aseprite_tileset_t *const tileset = &ase->tilesets[i];
         if (tileset->pixels == NULL)
         {
             continue;
@@ -1199,7 +1199,7 @@ static bool finish_load(loader_t *const l)
 
     for (int i = 0; i < ase->cel_count; ++i)
     {
-        pl_aseprite_cel_t *const cel = &ase->cels[i];
+        plib_aseprite_cel_t *const cel = &ase->cels[i];
         if (cel->linked || cel->pixels == NULL)
         {
             continue;
@@ -1235,14 +1235,14 @@ static bool finish_load(loader_t *const l)
 
     for (int i = 0; i < ase->cel_count; ++i)
     {
-        pl_aseprite_cel_t *const cel = &ase->cels[i];
+        plib_aseprite_cel_t *const cel = &ase->cels[i];
         if (!cel->linked)
         {
             continue;
         }
         for (int j = 0; j < ase->cel_count; ++j)
         {
-            const pl_aseprite_cel_t *const source = &ase->cels[j];
+            const plib_aseprite_cel_t *const source = &ase->cels[j];
             if (!source->linked && source->layer == cel->layer &&
                 source->frame == l->cel_info[i].linked_frame)
             {
@@ -1257,10 +1257,10 @@ static bool finish_load(loader_t *const l)
         }
     }
 
-    qsort(ase->cels, (size_t)ase->cel_count, sizeof(pl_aseprite_cel_t), compare_cels);
+    qsort(ase->cels, (size_t)ase->cel_count, sizeof(plib_aseprite_cel_t), compare_cels);
     for (int i = 0; i < ase->cel_count; ++i)
     {
-        pl_aseprite_frame_t *const frame = &ase->frames[ase->cels[i].frame];
+        plib_aseprite_frame_t *const frame = &ase->frames[ase->cels[i].frame];
         if (frame->cel_count == 0)
         {
             frame->first_cel = i;
@@ -1270,7 +1270,7 @@ static bool finish_load(loader_t *const l)
     return true;
 }
 
-bool pl_aseprite_load_from_memory(pl_aseprite_t *const ase, const void *const data,
+bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *const data,
                                   const size_t size)
 {
     memset(ase, 0, sizeof(*ase));
@@ -1323,8 +1323,8 @@ bool pl_aseprite_load_from_memory(pl_aseprite_t *const ase, const void *const da
     {
         l.bytes_per_pixel = ase->color_depth / 8;
         l.layer_opacity_valid = (flags & 1u) != 0;
-        ase->frames = (pl_aseprite_frame_t *)calloc((size_t)frame_count,
-                                                    sizeof(pl_aseprite_frame_t));
+        ase->frames = (plib_aseprite_frame_t *)calloc((size_t)frame_count,
+                                                    sizeof(plib_aseprite_frame_t));
         if (ase->frames == NULL)
         {
             l.error = "out of memory";
@@ -1416,13 +1416,13 @@ bool pl_aseprite_load_from_memory(pl_aseprite_t *const ase, const void *const da
     if (l.error != NULL)
     {
         TraceLog(LOG_WARNING, "ASEPRITE: Failed to load: %s", l.error);
-        pl_aseprite_unload(ase);
+        plib_aseprite_unload(ase);
         return false;
     }
     return true;
 }
 
-bool pl_aseprite_load(pl_aseprite_t *const ase, const char *const path)
+bool plib_aseprite_load(plib_aseprite_t *const ase, const char *const path)
 {
     int size = 0;
     unsigned char *const data = LoadFileData(path, &size);
@@ -1432,7 +1432,7 @@ bool pl_aseprite_load(pl_aseprite_t *const ase, const char *const path)
         TraceLog(LOG_WARNING, "ASEPRITE: [%s] Could not read file", path);
         return false;
     }
-    const bool ok = pl_aseprite_load_from_memory(ase, data, (size_t)size);
+    const bool ok = plib_aseprite_load_from_memory(ase, data, (size_t)size);
     UnloadFileData(data);
     if (ok)
     {
@@ -1446,7 +1446,7 @@ bool pl_aseprite_load(pl_aseprite_t *const ase, const char *const path)
     return ok;
 }
 
-void pl_aseprite_unload(pl_aseprite_t *const ase)
+void plib_aseprite_unload(plib_aseprite_t *const ase)
 {
     for (int i = 0; i < ase->cel_count; ++i)
     {
@@ -1477,7 +1477,7 @@ void pl_aseprite_unload(pl_aseprite_t *const ase)
 /* Queries                                                                   */
 /* ======================================================================== */
 
-int pl_aseprite_find_tag(const pl_aseprite_t *const ase, const char *const name)
+int plib_aseprite_find_tag(const plib_aseprite_t *const ase, const char *const name)
 {
     for (int i = 0; i < ase->tag_count; ++i)
     {
@@ -1486,10 +1486,10 @@ int pl_aseprite_find_tag(const pl_aseprite_t *const ase, const char *const name)
             return i;
         }
     }
-    return PL_ASEPRITE_NO_TAG;
+    return PLIB_ASEPRITE_NO_TAG;
 }
 
-int pl_aseprite_find_layer(const pl_aseprite_t *const ase, const char *const name)
+int plib_aseprite_find_layer(const plib_aseprite_t *const ase, const char *const name)
 {
     for (int i = 0; i < ase->layer_count; ++i)
     {
@@ -1501,7 +1501,7 @@ int pl_aseprite_find_layer(const pl_aseprite_t *const ase, const char *const nam
     return -1;
 }
 
-int pl_aseprite_find_slice(const pl_aseprite_t *const ase, const char *const name)
+int plib_aseprite_find_slice(const plib_aseprite_t *const ase, const char *const name)
 {
     for (int i = 0; i < ase->slice_count; ++i)
     {
@@ -1513,15 +1513,15 @@ int pl_aseprite_find_slice(const pl_aseprite_t *const ase, const char *const nam
     return -1;
 }
 
-const pl_aseprite_slice_key_t *pl_aseprite_slice_at(const pl_aseprite_t *const ase,
+const plib_aseprite_slice_key_t *plib_aseprite_slice_at(const plib_aseprite_t *const ase,
                                                     const int slice, const int frame)
 {
     if (slice < 0 || slice >= ase->slice_count)
     {
         return NULL;
     }
-    const pl_aseprite_slice_t *const s = &ase->slices[slice];
-    const pl_aseprite_slice_key_t *found = NULL;
+    const plib_aseprite_slice_t *const s = &ase->slices[slice];
+    const plib_aseprite_slice_key_t *found = NULL;
     for (int i = 0; i < s->key_count; ++i)
     {
         if (s->keys[i].frame <= frame && (found == NULL || s->keys[i].frame >= found->frame))
@@ -1537,7 +1537,7 @@ const pl_aseprite_slice_key_t *pl_aseprite_slice_at(const pl_aseprite_t *const a
     return found;
 }
 
-bool pl_aseprite_layer_shown(const pl_aseprite_t *const ase, int layer)
+bool plib_aseprite_layer_shown(const plib_aseprite_t *const ase, int layer)
 {
     if (layer < 0 || layer >= ase->layer_count || ase->layers[layer].reference)
     {
@@ -1591,20 +1591,20 @@ static void blend_normal(unsigned char *const dst, const unsigned char *const sr
     dst[3] = (unsigned char)out_alpha;
 }
 
-void pl_aseprite_render_frame(const pl_aseprite_t *const ase, const int frame,
+void plib_aseprite_render_frame(const plib_aseprite_t *const ase, const int frame,
                               unsigned char *const rgba, const int stride)
 {
     if (frame < 0 || frame >= ase->frame_count || rgba == NULL)
     {
         return;
     }
-    const pl_aseprite_frame_t *const f = &ase->frames[frame];
+    const plib_aseprite_frame_t *const f = &ase->frames[frame];
     for (int i = 0; i < f->cel_count; ++i)
     {
-        const pl_aseprite_cel_t *const cel = &ase->cels[f->first_cel + i];
-        const pl_aseprite_layer_t *const layer = &ase->layers[cel->layer];
-        if (cel->pixels == NULL || layer->type == PL_ASEPRITE_LAYER_GROUP ||
-            !pl_aseprite_layer_shown(ase, cel->layer))
+        const plib_aseprite_cel_t *const cel = &ase->cels[f->first_cel + i];
+        const plib_aseprite_layer_t *const layer = &ase->layers[cel->layer];
+        if (cel->pixels == NULL || layer->type == PLIB_ASEPRITE_LAYER_GROUP ||
+            !plib_aseprite_layer_shown(ase, cel->layer))
         {
             continue;
         }
@@ -1629,7 +1629,7 @@ void pl_aseprite_render_frame(const pl_aseprite_t *const ase, const int frame,
     }
 }
 
-Image pl_aseprite_frame_image(const pl_aseprite_t *const ase, const int frame)
+Image plib_aseprite_frame_image(const plib_aseprite_t *const ase, const int frame)
 {
     Image image;
     memset(&image, 0, sizeof(image));
@@ -1646,7 +1646,7 @@ Image pl_aseprite_frame_image(const pl_aseprite_t *const ase, const int frame)
     image.height = ase->height;
     image.mipmaps = 1;
     image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
-    pl_aseprite_render_frame(ase, frame, (unsigned char *)image.data, ase->width * 4);
+    plib_aseprite_render_frame(ase, frame, (unsigned char *)image.data, ase->width * 4);
     return image;
 }
 
@@ -1654,7 +1654,7 @@ Image pl_aseprite_frame_image(const pl_aseprite_t *const ase, const int frame)
 /* Sprite atlas                                                              */
 /* ======================================================================== */
 
-static int pick_columns(const pl_aseprite_t *const ase, int columns)
+static int pick_columns(const plib_aseprite_t *const ase, int columns)
 {
     const int cell_width = ase->width + ASE_ATLAS_PADDING * 2;
     if (columns <= 0)
@@ -1673,7 +1673,7 @@ static int pick_columns(const pl_aseprite_t *const ase, int columns)
     return columns < 1 ? 1 : columns;
 }
 
-static Rectangle atlas_rect(const pl_aseprite_t *const ase, const int columns, const int frame)
+static Rectangle atlas_rect(const plib_aseprite_t *const ase, const int columns, const int frame)
 {
     const int cell_width = ase->width + ASE_ATLAS_PADDING * 2;
     const int cell_height = ase->height + ASE_ATLAS_PADDING * 2;
@@ -1687,7 +1687,7 @@ static Rectangle atlas_rect(const pl_aseprite_t *const ase, const int columns, c
     ;
 }
 
-Image pl_aseprite_atlas_image(const pl_aseprite_t *const ase, int columns)
+Image plib_aseprite_atlas_image(const plib_aseprite_t *const ase, int columns)
 {
     Image image;
     memset(&image, 0, sizeof(image));
@@ -1713,55 +1713,55 @@ Image pl_aseprite_atlas_image(const pl_aseprite_t *const ase, int columns)
         const Rectangle rect = atlas_rect(ase, columns, frame);
         unsigned char *const origin =
             (unsigned char *)image.data + ((size_t)rect.y * width + (size_t)rect.x) * 4;
-        pl_aseprite_render_frame(ase, frame, origin, width * 4);
+        plib_aseprite_render_frame(ase, frame, origin, width * 4);
     }
     return image;
 }
 
-bool pl_aseprite_sprite_from_doc(pl_aseprite_sprite_t *const sprite, pl_aseprite_t *const doc)
+bool plib_aseprite_sprite_from_doc(plib_aseprite_sprite_t *const sprite, plib_aseprite_t *const doc)
 {
     memset(sprite, 0, sizeof(*sprite));
     sprite->doc = *doc;
     memset(doc, 0, sizeof(*doc));
     sprite->columns = pick_columns(&sprite->doc, 0);
-    Image atlas = pl_aseprite_atlas_image(&sprite->doc, sprite->columns);
+    Image atlas = plib_aseprite_atlas_image(&sprite->doc, sprite->columns);
     if (atlas.data == NULL)
     {
-        pl_aseprite_sprite_unload(sprite);
+        plib_aseprite_sprite_unload(sprite);
         return false;
     }
     sprite->texture = LoadTextureFromImage(atlas);
     UnloadImage(atlas);
     if (sprite->texture.id == 0)
     {
-        pl_aseprite_sprite_unload(sprite);
+        plib_aseprite_sprite_unload(sprite);
         return false;
     }
     return true;
 }
 
-bool pl_aseprite_sprite_load(pl_aseprite_sprite_t *const sprite, const char *const path)
+bool plib_aseprite_sprite_load(plib_aseprite_sprite_t *const sprite, const char *const path)
 {
-    pl_aseprite_t doc;
-    if (!pl_aseprite_load(&doc, path))
+    plib_aseprite_t doc;
+    if (!plib_aseprite_load(&doc, path))
     {
         memset(sprite, 0, sizeof(*sprite));
         return false;
     }
-    return pl_aseprite_sprite_from_doc(sprite, &doc);
+    return plib_aseprite_sprite_from_doc(sprite, &doc);
 }
 
-void pl_aseprite_sprite_unload(pl_aseprite_sprite_t *const sprite)
+void plib_aseprite_sprite_unload(plib_aseprite_sprite_t *const sprite)
 {
     if (sprite->texture.id != 0)
     {
         UnloadTexture(sprite->texture);
     }
-    pl_aseprite_unload(&sprite->doc);
+    plib_aseprite_unload(&sprite->doc);
     memset(sprite, 0, sizeof(*sprite));
 }
 
-Rectangle pl_aseprite_sprite_frame_rect(const pl_aseprite_sprite_t *const sprite, int frame)
+Rectangle plib_aseprite_sprite_frame_rect(const plib_aseprite_sprite_t *const sprite, int frame)
 {
     if (sprite->columns <= 0)
     {
@@ -1778,7 +1778,7 @@ Rectangle pl_aseprite_sprite_frame_rect(const pl_aseprite_sprite_t *const sprite
     return atlas_rect(&sprite->doc, sprite->columns, frame);
 }
 
-void pl_aseprite_sprite_draw(const pl_aseprite_sprite_t *const sprite, const int frame,
+void plib_aseprite_sprite_draw(const plib_aseprite_sprite_t *const sprite, const int frame,
                              const Vector2 position, const Vector2 pivot, const float scale,
                              const bool flip_x, const Color tint)
 {
@@ -1786,7 +1786,7 @@ void pl_aseprite_sprite_draw(const pl_aseprite_sprite_t *const sprite, const int
     {
         return;
     }
-    Rectangle source = pl_aseprite_sprite_frame_rect(sprite, frame);
+    Rectangle source = plib_aseprite_sprite_frame_rect(sprite, frame);
     const float width = source.width;
     const float height = source.height;
     Vector2 origin =
@@ -1811,7 +1811,7 @@ void pl_aseprite_sprite_draw(const pl_aseprite_sprite_t *const sprite, const int
 /* Animation player                                                          */
 /* ======================================================================== */
 
-static int frame_duration(const pl_aseprite_t *const ase, const int frame)
+static int frame_duration(const plib_aseprite_t *const ase, const int frame)
 {
     if (frame < 0 || frame >= ase->frame_count)
     {
@@ -1821,14 +1821,14 @@ static int frame_duration(const pl_aseprite_t *const ase, const int frame)
     return duration > 0 ? duration : 1;
 }
 
-void pl_aseprite_anim_play(pl_aseprite_anim_t *const anim, const pl_aseprite_t *const ase,
+void plib_aseprite_anim_play(plib_aseprite_anim_t *const anim, const plib_aseprite_t *const ase,
                            const int tag)
 {
     memset(anim, 0, sizeof(*anim));
     anim->speed = 1.0f;
     if (tag >= 0 && tag < ase->tag_count)
     {
-        const pl_aseprite_tag_t *const t = &ase->tags[tag];
+        const plib_aseprite_tag_t *const t = &ase->tags[tag];
         anim->tag = tag;
         anim->from = t->from;
         anim->to = t->to;
@@ -1837,36 +1837,36 @@ void pl_aseprite_anim_play(pl_aseprite_anim_t *const anim, const pl_aseprite_t *
     }
     else
     {
-        anim->tag = PL_ASEPRITE_NO_TAG;
+        anim->tag = PLIB_ASEPRITE_NO_TAG;
         anim->from = 0;
         anim->to = ase->frame_count > 0 ? ase->frame_count - 1 : 0;
-        anim->direction = PL_ASEPRITE_FORWARD;
+        anim->direction = PLIB_ASEPRITE_FORWARD;
         anim->repeat = 0;
     }
-    const bool backwards = anim->direction == PL_ASEPRITE_REVERSE ||
-                           anim->direction == PL_ASEPRITE_PING_PONG_REVERSE;
+    const bool backwards = anim->direction == PLIB_ASEPRITE_REVERSE ||
+                           anim->direction == PLIB_ASEPRITE_PING_PONG_REVERSE;
     anim->step = backwards ? -1 : 1;
     anim->frame = backwards ? anim->to : anim->from;
 }
 
-bool pl_aseprite_anim_set(pl_aseprite_anim_t *const anim, const pl_aseprite_t *const ase,
+bool plib_aseprite_anim_set(plib_aseprite_anim_t *const anim, const plib_aseprite_t *const ase,
                           const int tag)
 {
-    const int wanted = (tag >= 0 && tag < ase->tag_count) ? tag : PL_ASEPRITE_NO_TAG;
+    const int wanted = (tag >= 0 && tag < ase->tag_count) ? tag : PLIB_ASEPRITE_NO_TAG;
     /* play always leaves step at +-1, so 0 means a never-played (zeroed) anim. */
     if (anim->step != 0 && anim->tag == wanted)
     {
         return false;
     }
-    pl_aseprite_anim_play(anim, ase, tag);
+    plib_aseprite_anim_play(anim, ase, tag);
     return true;
 }
 
 /* Moves to the next frame.  Returns false when a finite animation ends. */
-static bool anim_advance(pl_aseprite_anim_t *const anim)
+static bool anim_advance(plib_aseprite_anim_t *const anim)
 {
-    const bool ping_pong = anim->direction == PL_ASEPRITE_PING_PONG ||
-                           anim->direction == PL_ASEPRITE_PING_PONG_REVERSE;
+    const bool ping_pong = anim->direction == PLIB_ASEPRITE_PING_PONG ||
+                           anim->direction == PLIB_ASEPRITE_PING_PONG_REVERSE;
     int next = anim->frame + anim->step;
     if (next >= anim->from && next <= anim->to)
     {
@@ -1897,7 +1897,7 @@ static bool anim_advance(pl_aseprite_anim_t *const anim)
     return true;
 }
 
-void pl_aseprite_anim_update(pl_aseprite_anim_t *const anim, const pl_aseprite_t *const ase,
+void plib_aseprite_anim_update(plib_aseprite_anim_t *const anim, const plib_aseprite_t *const ase,
                              const float dt)
 {
     anim->looped = false;
@@ -1920,8 +1920,8 @@ void pl_aseprite_anim_update(pl_aseprite_anim_t *const anim, const pl_aseprite_t
     }
 }
 
-float pl_aseprite_anim_progress(const pl_aseprite_anim_t *const anim,
-                                const pl_aseprite_t *const ase)
+float plib_aseprite_anim_progress(const plib_aseprite_anim_t *const anim,
+                                const plib_aseprite_t *const ase)
 {
     if (anim->finished)
     {
