@@ -43,27 +43,27 @@ static float oscillate(const plib_synth_oscillator_t oscillator, const float pha
     }
 }
 
-static float envelope_at(const plib_synth_voice_t *const voice, const float t)
+static float envelope_at(const plib_synth_voice_t *const voice, const float seconds)
 {
-    if (t < voice->attack)
+    if (seconds < voice->attack)
     {
-        return t / voice->attack;
+        return seconds / voice->attack;
     }
 
     if (voice->envelope == PLIB_SYNTH_ENVELOPE_HOLD)
     {
         const float release_start = voice->duration * 0.75f;
 
-        if (t < release_start)
+        if (seconds < release_start)
         {
             return 1.0f;
         }
 
-        const float release = 1.0f - (t - release_start) / (voice->duration - release_start);
+        const float release = 1.0f - (seconds - release_start) / (voice->duration - release_start);
         return release > 0.0f ? release : 0.0f;
     }
 
-    const float decay = 1.0f - (t - voice->attack) / (voice->duration - voice->attack);
+    const float decay = 1.0f - (seconds - voice->attack) / (voice->duration - voice->attack);
 
     if (decay <= 0.0f)
     {
@@ -91,9 +91,9 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
     float phase = 0.0f;
     float filtered_value = 0.0f;
 
-    for (int i = 0; i < length; ++i)
+    for (int offset = 0; offset < length; ++offset)
     {
-        int index = first + i;
+        int index = first + offset;
 
         if (index < 0)
         {
@@ -110,8 +110,8 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
             index %= sample_count;
         }
 
-        const float t = (float)i / (float)sample_rate;
-        const float progress = t / voice->duration;
+        const float seconds = (float)offset / (float)sample_rate;
+        const float progress = seconds / voice->duration;
 
         float frequency = voice->frequency_start;
 
@@ -122,14 +122,14 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
 
         if (voice->arp_count > 0 && voice->arp_step_seconds > 0.0f)
         {
-            int step = (int)(t / voice->arp_step_seconds);
+            int step = (int)(seconds / voice->arp_step_seconds);
             step = step >= voice->arp_count ? voice->arp_count - 1 : step;
             frequency *= voice->arp_ratios[step];
         }
 
         if (voice->vibrato_depth > 0.0f)
         {
-            frequency *= 1.0f + voice->vibrato_depth * sinf(PLIB_SYNTH_TWO_PI * voice->vibrato_rate * t);
+            frequency *= 1.0f + voice->vibrato_depth * sinf(PLIB_SYNTH_TWO_PI * voice->vibrato_rate * seconds);
         }
 
         phase += frequency / (float)sample_rate;
@@ -142,7 +142,7 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
             sample = filtered_value;
         }
 
-        buffer[index] += sample * envelope_at(voice, t) * voice->volume;
+        buffer[index] += sample * envelope_at(voice, seconds) * voice->volume;
     }
 }
 
@@ -167,9 +167,9 @@ Wave plib_synth_make_wave(const float *const buffer, const int sample_count, con
         return wave;
     }
 
-    for (int i = 0; i < sample_count; ++i)
+    for (int index = 0; index < sample_count; ++index)
     {
-        samples[i] = (short)(tanhf(buffer[i]) * 32000.0f);
+        samples[index] = (short)(tanhf(buffer[index]) * 32000.0f);
     }
 
     wave.data = samples;

@@ -94,28 +94,28 @@ void plib_write_f32(plib_writer_t *const writer, const float value)
 
 void plib_write_unit(plib_writer_t *const writer, const float value, const float max_value)
 {
-    const float t = max_value > 0.0f ? value / max_value : 0.0f;
+    const float fraction = max_value > 0.0f ? value / max_value : 0.0f;
 
-    plib_write_u8(writer, (unsigned int)(clampf(t, 0.0f, 1.0f) * PLIB_PACKET_UNIT_STEPS + 0.5f));
+    plib_write_u8(writer, (unsigned int)(clampf(fraction, 0.0f, 1.0f) * PLIB_PACKET_UNIT_STEPS + 0.5f));
 }
 
 void plib_write_signed(plib_writer_t *const writer, const float value, const float max_value)
 {
-    const float t = max_value > 0.0f ? value / max_value : 0.0f;
+    const float fraction = max_value > 0.0f ? value / max_value : 0.0f;
 
-    plib_write_i8(writer, (int)lroundf(clampf(t, -1.0f, 1.0f) * PLIB_PACKET_SIGNED_STEPS));
+    plib_write_i8(writer, (int)lroundf(clampf(fraction, -1.0f, 1.0f) * PLIB_PACKET_SIGNED_STEPS));
 }
 
 void plib_write_angle(plib_writer_t *const writer, const float radians)
 {
-    float t = fmodf(radians, PLIB_PACKET_FULL_TURN);
+    float wrapped = fmodf(radians, PLIB_PACKET_FULL_TURN);
 
-    if (t < 0.0f)
+    if (wrapped < 0.0f)
     {
-        t += PLIB_PACKET_FULL_TURN;
+        wrapped += PLIB_PACKET_FULL_TURN;
     }
 
-    plib_write_u16(writer, (unsigned int)(t / PLIB_PACKET_FULL_TURN * PLIB_PACKET_ANGLE_STEPS + 0.5f));
+    plib_write_u16(writer, (unsigned int)(wrapped / PLIB_PACKET_FULL_TURN * PLIB_PACKET_ANGLE_STEPS + 0.5f));
 }
 
 void plib_write_vec3(plib_writer_t *const writer, const Vector3 value)
@@ -170,27 +170,27 @@ const unsigned char *plib_read_take(plib_reader_t *const reader, const int count
         return NULL;
     }
 
-    const unsigned char *const at = reader->data + reader->at;
+    const unsigned char *const bytes = reader->data + reader->at;
     reader->at += count;
-    return at;
+    return bytes;
 }
 
 unsigned int plib_read_u8(plib_reader_t *const reader)
 {
-    const unsigned char *const b = plib_read_take(reader, 1);
-    return b != NULL ? b[0] : 0u;
+    const unsigned char *const bytes = plib_read_take(reader, 1);
+    return bytes != NULL ? bytes[0] : 0u;
 }
 
 unsigned int plib_read_u16(plib_reader_t *const reader)
 {
-    const unsigned char *const b = plib_read_take(reader, 2);
-    return b != NULL ? (unsigned int)b[0] | ((unsigned int)b[1] << 8) : 0u;
+    const unsigned char *const bytes = plib_read_take(reader, 2);
+    return bytes != NULL ? (unsigned int)bytes[0] | ((unsigned int)bytes[1] << 8) : 0u;
 }
 
 unsigned int plib_read_u32(plib_reader_t *const reader)
 {
-    const unsigned char *const b = plib_read_take(reader, 4);
-    return b != NULL ? (unsigned int)b[0] | ((unsigned int)b[1] << 8) | ((unsigned int)b[2] << 16) | ((unsigned int)b[3] << 24) : 0u;
+    const unsigned char *const bytes = plib_read_take(reader, 4);
+    return bytes != NULL ? (unsigned int)bytes[0] | ((unsigned int)bytes[1] << 8) | ((unsigned int)bytes[2] << 16) | ((unsigned int)bytes[3] << 24) : 0u;
 }
 
 int plib_read_i8(plib_reader_t *const reader)

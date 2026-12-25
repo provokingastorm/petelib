@@ -394,9 +394,9 @@ extern "C"
      * @brief Advances the player.  Large steps skip frames correctly.
      * @param anim Player to advance.
      * @param ase Document being played.
-     * @param dt Time step in seconds.
+     * @param delta_seconds Time step in seconds.
      */
-    void plib_aseprite_anim_update(plib_aseprite_anim_t *anim, const plib_aseprite_t *ase, float dt);
+    void plib_aseprite_anim_update(plib_aseprite_anim_t *anim, const plib_aseprite_t *ase, float delta_seconds);
 
     /**
      * @brief Progress through the current pass (by time), handy for syncing effects.

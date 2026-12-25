@@ -152,12 +152,12 @@ void plib_input_apply(plib_input_t *const input, const plib_input_config_t *cons
         from_pad = true;
     }
 
-    const float t = config->stick_menu_threshold;
+    const float threshold = config->stick_menu_threshold;
 
-    flick(input, config, config->left, stick.x < -t, input->move.x < -t);
-    flick(input, config, config->right, stick.x > t, input->move.x > t);
-    flick(input, config, config->up, stick.y < -t, input->move.y < -t);
-    flick(input, config, config->down, stick.y > t, input->move.y > t);
+    flick(input, config, config->left, stick.x < -threshold, input->move.x < -threshold);
+    flick(input, config, config->right, stick.x > threshold, input->move.x > threshold);
+    flick(input, config, config->up, stick.y < -threshold, input->move.y < -threshold);
+    flick(input, config, config->down, stick.y > threshold, input->move.y > threshold);
 
     input->move = move;
 

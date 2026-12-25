@@ -91,11 +91,11 @@ extern "C"
 
     /**
      * @brief Compares two addresses.
-     * @param a First address.
-     * @param b Second address.
+     * @param left First address.
+     * @param right Second address.
      * @return true if host and port both match.
      */
-    bool plib_net_address_equal(plib_net_address_t a, plib_net_address_t b);
+    bool plib_net_address_equal(plib_net_address_t left, plib_net_address_t right);
 
     /**
      * @brief Formats an address like "1.2.3.4:27960".

@@ -24,12 +24,12 @@ typedef struct test_host_s
 
 typedef struct test_services_s
 {
-    int (*add)(int a, int b);
+    int (*add)(int left, int right);
 } test_services_t;
 
-static int services_add(const int a, const int b)
+static int services_add(const int left, const int right)
 {
-    return a + b;
+    return left + right;
 }
 
 static const test_services_t services = { services_add };
@@ -86,17 +86,17 @@ static bool load_b(const plib_plugin_context_t *const context)
 {
     record(context, 'B');
 
-    const test_api_t *const a = (const test_api_t *)plib_plugin_get_api(context->registry, "a", 1);
+    const test_api_t *const required_api = (const test_api_t *)plib_plugin_get_api(context->registry, "a", 1);
     const test_services_t *const host_services = (const test_services_t *)context->host_services;
     test_state_t *const state = (test_state_t *)context->state;
 
-    if (a == NULL || state == NULL || state->loads != 0)
+    if (required_api == NULL || state == NULL || state->loads != 0)
     {
         return false;
     }
 
     state->loads += 1;
-    state->sum = host_services->add(a->value(), 10);
+    state->sum = host_services->add(required_api->value(), 10);
     return !((test_host_t *)context->host)->fail_load_of_b;
 }
 
@@ -155,11 +155,11 @@ static void test_order_state_and_lookup(void)
     CHECK(plib_plugin_get_api(&registry, "a", 3) == NULL); /* too old */
     CHECK(plib_plugin_get_api(&registry, "zzz", 0) == NULL);
 
-    plib_plugin_t *const b = plib_plugin_find(&registry, "b");
+    plib_plugin_t *const plugin_b = plib_plugin_find(&registry, "b");
 
-    CHECK(b != NULL && b->source == PLIB_PLUGIN_SOURCE_STATIC);
+    CHECK(plugin_b != NULL && plugin_b->source == PLIB_PLUGIN_SOURCE_STATIC);
 
-    const test_state_t *const state = (const test_state_t *)b->context.state;
+    const test_state_t *const state = (const test_state_t *)plugin_b->context.state;
 
     CHECK(state != NULL && state->loads == 1 && state->sum == 11);
     CHECK(plib_plugin_add_static(&registry, &desc_needs_new_a) == NULL); /* started */

@@ -18,88 +18,88 @@
 static int checks_run = 0;
 static int checks_failed = 0;
 
-static bool near(const float a, const float b, const float tolerance)
+static bool near(const float actual, const float expected, const float tolerance)
 {
-    return fabsf(a - b) <= tolerance;
+    return fabsf(actual - expected) <= tolerance;
 }
 
 static void test_round_trip(void)
 {
     unsigned char buffer[128];
-    plib_writer_t w;
-    plib_writer_init(&w, buffer, (int)sizeof(buffer));
-    plib_write_u8(&w, 200u);
-    plib_write_u16(&w, 0xBEEFu);
-    plib_write_u32(&w, 0xDEADBEEFu);
-    plib_write_i8(&w, -100);
-    plib_write_i8(&w, 999); /* clamps to 127        */
-    plib_write_i16(&w, -12345);
-    plib_write_f32(&w, 3.25f);
-    plib_write_unit(&w, 0.5f, 2.0f);
-    plib_write_signed(&w, -0.75f, 1.0f);
-    plib_write_angle(&w, -PI * 0.5f); /* reads as 1.5 pi      */
-    plib_write_vec3(&w, (Vector3){ 1.5f, -2.0f, 1000.25f });
-    plib_write_vec3_fixed(&w, (Vector3){ 12.34f, -0.5f, 900.0f }, 32.0f);
-    plib_write_color(&w, (Color){ 1, 2, 3, 4 });
-    plib_write_string(&w, "Ines", 200);
-    plib_write_string(&w, "truncated", 5);
-    CHECK(!w.overflow);
+    plib_writer_t writer;
+    plib_writer_init(&writer, buffer, (int)sizeof(buffer));
+    plib_write_u8(&writer, 200u);
+    plib_write_u16(&writer, 0xBEEFu);
+    plib_write_u32(&writer, 0xDEADBEEFu);
+    plib_write_i8(&writer, -100);
+    plib_write_i8(&writer, 999); /* clamps to 127        */
+    plib_write_i16(&writer, -12345);
+    plib_write_f32(&writer, 3.25f);
+    plib_write_unit(&writer, 0.5f, 2.0f);
+    plib_write_signed(&writer, -0.75f, 1.0f);
+    plib_write_angle(&writer, -PI * 0.5f); /* reads as 1.5 pi      */
+    plib_write_vec3(&writer, (Vector3){ 1.5f, -2.0f, 1000.25f });
+    plib_write_vec3_fixed(&writer, (Vector3){ 12.34f, -0.5f, 900.0f }, 32.0f);
+    plib_write_color(&writer, (Color){ 1, 2, 3, 4 });
+    plib_write_string(&writer, "Ines", 200);
+    plib_write_string(&writer, "truncated", 5);
+    CHECK(!writer.overflow);
 
-    plib_reader_t r;
-    plib_reader_init(&r, buffer, w.size);
-    CHECK(plib_read_u8(&r) == 200u);
-    CHECK(plib_read_u16(&r) == 0xBEEFu);
-    CHECK(plib_read_u32(&r) == 0xDEADBEEFu);
-    CHECK(plib_read_i8(&r) == -100);
-    CHECK(plib_read_i8(&r) == 127);
-    CHECK(plib_read_i16(&r) == -12345);
-    CHECK(plib_read_f32(&r) == 3.25f);
-    CHECK(near(plib_read_unit(&r, 2.0f), 0.5f, 2.0f / 255.0f));
-    CHECK(near(plib_read_signed(&r, 1.0f), -0.75f, 1.0f / 127.0f));
-    CHECK(near(plib_read_angle(&r), PI * 1.5f, 0.001f));
+    plib_reader_t reader;
+    plib_reader_init(&reader, buffer, writer.size);
+    CHECK(plib_read_u8(&reader) == 200u);
+    CHECK(plib_read_u16(&reader) == 0xBEEFu);
+    CHECK(plib_read_u32(&reader) == 0xDEADBEEFu);
+    CHECK(plib_read_i8(&reader) == -100);
+    CHECK(plib_read_i8(&reader) == 127);
+    CHECK(plib_read_i16(&reader) == -12345);
+    CHECK(plib_read_f32(&reader) == 3.25f);
+    CHECK(near(plib_read_unit(&reader, 2.0f), 0.5f, 2.0f / 255.0f));
+    CHECK(near(plib_read_signed(&reader, 1.0f), -0.75f, 1.0f / 127.0f));
+    CHECK(near(plib_read_angle(&reader), PI * 1.5f, 0.001f));
 
-    const Vector3 v = plib_read_vec3(&r);
+    const Vector3 position = plib_read_vec3(&reader);
 
-    CHECK(v.x == 1.5f && v.y == -2.0f && v.z == 1000.25f);
+    CHECK(position.x == 1.5f && position.y == -2.0f && position.z == 1000.25f);
 
-    const Vector3 p = plib_read_vec3_fixed(&r, 32.0f);
+    const Vector3 fixed_position = plib_read_vec3_fixed(&reader, 32.0f);
 
-    CHECK(near(p.x, 12.34f, 1.0f / 64.0f) && p.y == -0.5f && p.z == 900.0f);
+    CHECK(near(fixed_position.x, 12.34f, 1.0f / 64.0f) && fixed_position.y == -0.5f && fixed_position.z == 900.0f);
 
-    const Color c = plib_read_color(&r);
+    const Color color = plib_read_color(&reader);
 
-    CHECK(c.r == 1 && c.g == 2 && c.b == 3 && c.a == 4);
+    CHECK(color.r == 1 && color.g == 2 && color.b == 3 && color.a == 4);
     char text[16];
-    plib_read_string(&r, text, (int)sizeof(text));
+    plib_read_string(&reader, text, (int)sizeof(text));
     CHECK(strcmp(text, "Ines") == 0);
-    plib_read_string(&r, text, (int)sizeof(text));
+    plib_read_string(&reader, text, (int)sizeof(text));
     CHECK(strcmp(text, "trunc") == 0);
-    CHECK(!r.overflow && r.at == r.size);
+    CHECK(!reader.overflow && reader.at == reader.size);
 }
 
 static void test_overflow_and_bad_input(void)
 {
     unsigned char buffer[4];
-    plib_writer_t w;
-    plib_writer_init(&w, buffer, (int)sizeof(buffer));
-    plib_write_u16(&w, 1u);
-    plib_write_u32(&w, 2u); /* does not fit         */
-    CHECK(w.overflow && w.size == 2);
+    plib_writer_t writer;
+    plib_writer_init(&writer, buffer, (int)sizeof(buffer));
+    plib_write_u16(&writer, 1u);
+    plib_write_u32(&writer, 2u); /* does not fit         */
+    CHECK(writer.overflow && writer.size == 2);
 
     /* A NaN off the wire reads as 0; reading past the end gives zeros. */
     const unsigned char nan_bytes[4] = { 0x00, 0x00, 0xC0, 0x7F };
-    plib_reader_t r;
-    plib_reader_init(&r, nan_bytes, 4);
-    CHECK(plib_read_f32(&r) == 0.0f);
-    CHECK(plib_read_u32(&r) == 0u && r.overflow);
+    plib_reader_t reader;
+    plib_reader_init(&reader, nan_bytes, 4);
+    CHECK(plib_read_f32(&reader) == 0.0f);
+    CHECK(plib_read_u32(&reader) == 0u && reader.overflow);
 
     /* A string that claims more bytes than the packet holds. */
     const unsigned char short_string[3] = { 10, 'h', 'i' };
     char text[8] = "junk";
 
-    plib_reader_init(&r, short_string, 3);
-    plib_read_string(&r, text, (int)sizeof(text));
-    CHECK(text[0] == '\0' && r.overflow);
+    plib_reader_init(&reader, short_string, 3);
+    plib_read_string(&reader, text, (int)sizeof(text));
+    CHECK(text[0] == '\0' && reader.overflow);
 }
 
 /** @brief Batch: collects what it "sends". */
@@ -240,11 +240,11 @@ static void test_loopback(void)
     CHECK(plib_net_resolve("127.0.0.1", TEST_PORT, &to));
 
     unsigned char data[PLIB_PACKET_MAX_DATAGRAM];
-    plib_writer_t w;
-    plib_writer_init(&w, data, (int)sizeof(data));
-    plib_write_u32(&w, 0x50434F32u);
-    plib_write_string(&w, "hello", 200);
-    CHECK(plib_net_send(&client, &to, data, w.size));
+    plib_writer_t writer;
+    plib_writer_init(&writer, data, (int)sizeof(data));
+    plib_write_u32(&writer, 0x50434F32u);
+    plib_write_string(&writer, "hello", 200);
+    CHECK(plib_net_send(&client, &to, data, writer.size));
 
     /* Non-blocking: poll until it shows up. */
     unsigned char received[PLIB_PACKET_MAX_DATAGRAM];
@@ -262,13 +262,13 @@ static void test_loopback(void)
         }
     }
 
-    CHECK(size == w.size);
+    CHECK(size == writer.size);
     CHECK(from.host == 0x7F000001u && from.port != 0);
-    plib_reader_t r;
-    plib_reader_init(&r, received, size > 0 ? size : 0);
+    plib_reader_t reader;
+    plib_reader_init(&reader, received, size > 0 ? size : 0);
     char text[16];
-    CHECK(plib_read_u32(&r) == 0x50434F32u);
-    plib_read_string(&r, text, (int)sizeof(text));
+    CHECK(plib_read_u32(&reader) == 0x50434F32u);
+    plib_read_string(&reader, text, (int)sizeof(text));
     CHECK(strcmp(text, "hello") == 0);
     CHECK(plib_net_receive(&server, &from, received, (int)sizeof(received)) == -1);
 

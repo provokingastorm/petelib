@@ -45,7 +45,7 @@
 #include "petelib_ui.h"
 
 #ifndef PLIB_MERCIA_DIR
-#define PLIB_MERCIA_DIR "C:\Users\curly\Home\Projects\ai_pixel_art\strategy_game\units\commanders\mercia"
+#define PLIB_MERCIA_DIR "C:/Users/curly/Home/Projects/ai_pixel_art/strategy_game/units/commanders/mercia"
 #endif
 
 #define SCREEN_WIDTH 1280
@@ -352,9 +352,9 @@ static void preview(game_t *const game, const int direction)
 
 static void switch_view(game_t *const game)
 {
-    for (int i = 1; i <= VIEW_COUNT; ++i)
+    for (int offset = 1; offset <= VIEW_COUNT; ++offset)
     {
-        const view_t next = (view_t)((game->view + i) % VIEW_COUNT);
+        const view_t next = (view_t)((game->view + offset) % VIEW_COUNT);
 
         if (game->bodies[next].loaded)
         {
@@ -368,30 +368,30 @@ static void switch_view(game_t *const game)
     revive(game);
 }
 
-static void update(game_t *const game, const float dt)
+static void update(game_t *const game, const float delta_seconds)
 {
-    const plib_input_t *const in = &game->input;
+    const plib_input_t *const input = &game->input;
     const plib_aseprite_t *const doc = current_doc(game);
 
-    if (plib_input_pressed(in, BUTTON_SWITCH_VIEW))
+    if (plib_input_pressed(input, BUTTON_SWITCH_VIEW))
     {
         switch_view(game);
         return;
     }
 
-    if (plib_input_pressed(in, BUTTON_PAUSE))
+    if (plib_input_pressed(input, BUTTON_PAUSE))
     {
         game->paused = !game->paused;
     }
 
-    if (plib_input_pressed(in, BUTTON_SLOWER) || plib_input_pressed(in, BUTTON_FASTER))
+    if (plib_input_pressed(input, BUTTON_SLOWER) || plib_input_pressed(input, BUTTON_FASTER))
     {
-        game->speed *= plib_input_pressed(in, BUTTON_FASTER) ? 2.0f : 0.5f;
+        game->speed *= plib_input_pressed(input, BUTTON_FASTER) ? 2.0f : 0.5f;
         game->speed = game->speed < 0.125f ? 0.125f : (game->speed > 4.0f ? 4.0f : game->speed);
         game->anim.speed = game->speed;
     }
 
-    if (plib_input_pressed(in, BUTTON_OUTFIT) && game->view == VIEW_BATTLE)
+    if (plib_input_pressed(input, BUTTON_OUTFIT) && game->view == VIEW_BATTLE)
     {
         game->outfit = (outfit_t)((game->outfit + 1) % OUTFIT_COUNT);
         char text[64];
@@ -407,24 +407,24 @@ static void update(game_t *const game, const float dt)
     /* Actions.  The dead only revive. */
     if (game->action == ACTION_DEAD)
     {
-        if (plib_input_pressed(in, BUTTON_REVIVE) || plib_input_pressed(in, BUTTON_ATTACK))
+        if (plib_input_pressed(input, BUTTON_REVIVE) || plib_input_pressed(input, BUTTON_ATTACK))
         {
             revive(game);
         }
     }
-    else if (plib_input_pressed(in, BUTTON_DIE))
+    else if (plib_input_pressed(input, BUTTON_DIE))
     {
         die(game);
     }
-    else if (plib_input_pressed(in, BUTTON_ATTACK))
+    else if (plib_input_pressed(input, BUTTON_ATTACK))
     {
         play_once(game, "attack"); /* the map sprite has none: says so */
     }
-    else if (plib_input_pressed(in, BUTTON_HIT))
+    else if (plib_input_pressed(input, BUTTON_HIT))
     {
         play_once(game, "hit");
     }
-    else if (plib_input_pressed(in, BUTTON_GROOVE))
+    else if (plib_input_pressed(input, BUTTON_GROOVE))
     {
         if (game->view == VIEW_MAP)
         {
@@ -438,17 +438,17 @@ static void update(game_t *const game, const float dt)
             game->anim.repeat = 0;
         }
     }
-    else if (plib_input_pressed(in, BUTTON_PREV_TAG))
+    else if (plib_input_pressed(input, BUTTON_PREV_TAG))
     {
         preview(game, -1);
     }
-    else if (plib_input_pressed(in, BUTTON_NEXT_TAG))
+    else if (plib_input_pressed(input, BUTTON_NEXT_TAG))
     {
         preview(game, 1);
     }
 
     /* Movement: free unless an action owns the body; moving ends previews. */
-    Vector2 move = in->move;
+    Vector2 move = input->move;
 
     if (game->view == VIEW_BATTLE)
     {
@@ -464,14 +464,14 @@ static void update(game_t *const game, const float dt)
 
     if (game->action == ACTION_NONE)
     {
-        const bool sprint = plib_input_held(in, BUTTON_SPRINT);
+        const bool sprint = plib_input_held(input, BUTTON_SPRINT);
 
         if (moving)
         {
             float speed = game->view == VIEW_MAP ? MAP_SPEED : (sprint ? SPRINT_SPEED : RUN_SPEED);
             Vector2 *const position = &game->position[game->view];
-            position->x += move.x * speed * dt;
-            position->y += move.y * speed * dt;
+            position->x += move.x * speed * delta_seconds;
+            position->y += move.y * speed * delta_seconds;
 
             if (fabsf(move.x) > 0.01f)
             {
@@ -492,9 +492,9 @@ static void update(game_t *const game, const float dt)
     /* Keep her on screen. */
     const body_t *const body = current_body(game);
     Vector2 *const position = &game->position[game->view];
-    const float half = (float)body->sprite.doc.width * body->scale * 0.25f;
-    position->x = position->x < half ? half : position->x;
-    position->x = position->x > SCREEN_WIDTH - half ? SCREEN_WIDTH - half : position->x;
+    const float half_width = (float)body->sprite.doc.width * body->scale * 0.25f;
+    position->x = position->x < half_width ? half_width : position->x;
+    position->x = position->x > SCREEN_WIDTH - half_width ? SCREEN_WIDTH - half_width : position->x;
 
     if (game->view == VIEW_MAP)
     {
@@ -508,7 +508,7 @@ static void update(game_t *const game, const float dt)
 
     if (!game->paused)
     {
-        plib_aseprite_anim_update(&game->anim, doc, dt);
+        plib_aseprite_anim_update(&game->anim, doc, delta_seconds);
     }
 
     if (game->action == ACTION_ONE_SHOT && game->anim.finished)
@@ -522,7 +522,7 @@ static void update(game_t *const game, const float dt)
 
     if (game->status_time > 0.0f)
     {
-        game->status_time -= dt;
+        game->status_time -= delta_seconds;
     }
 }
 
@@ -555,20 +555,20 @@ static void draw_background(const game_t *const game)
 static void draw_tag_list(const game_t *const game, const plib_aseprite_t *const doc)
 {
     const int x = SCREEN_WIDTH - 230;
-    const int line = 15;
+    const int line_height = 15;
 
-    DrawRectangle(x - 10, 8, 232, 22 + doc->tag_count * line, Fade(BLACK, 0.45f));
+    DrawRectangle(x - 10, 8, 232, 22 + doc->tag_count * line_height, Fade(BLACK, 0.45f));
     plib_draw_text_shadowed("Tags (Q / E)", x, 14, 10, RAYWHITE, 1, BLACK);
 
-    for (int i = 0; i < doc->tag_count; ++i)
+    for (int tag_index = 0; tag_index < doc->tag_count; ++tag_index)
     {
-        const plib_aseprite_tag_t *const tag = &doc->tags[i];
-        const bool current = i == game->anim.tag;
-        const int y = 30 + i * line;
+        const plib_aseprite_tag_t *const tag = &doc->tags[tag_index];
+        const bool current = tag_index == game->anim.tag;
+        const int y = 30 + tag_index * line_height;
 
         if (current)
         {
-            DrawRectangle(x - 6, y - 2, 222, line, Fade(GOLD, 0.35f));
+            DrawRectangle(x - 6, y - 2, 222, line_height, Fade(GOLD, 0.35f));
         }
 
         DrawRectangle(x - 4, y + 2, 6, 6, tag->color);
@@ -695,15 +695,15 @@ static void scripted_input(game_t *const game, const int step)
     plib_input_frame_t frame;
     memset(&frame, 0, sizeof(frame));
 
-    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); ++i)
+    for (size_t index = 0; index < sizeof(script) / sizeof(script[0]); ++index)
     {
-        if (step >= script[i].start && step < script[i].start + script[i].length)
+        if (step >= script[index].start && step < script[index].start + script[index].length)
         {
-            for (int b = 0; b < 3; ++b)
+            for (int slot = 0; slot < 3; ++slot)
             {
-                if (script[i].buttons[b] > 0)
+                if (script[index].buttons[slot] > 0)
                 {
-                    frame.down[script[i].buttons[b] - 1] = true;
+                    frame.down[script[index].buttons[slot] - 1] = true;
                 }
             }
         }
@@ -722,15 +722,15 @@ int main(int argc, char **argv)
 
     const char *folder = PLIB_MERCIA_DIR;
 
-    for (int i = 1; i < argc; ++i)
+    for (int index = 1; index < argc; ++index)
     {
-        if (strcmp(argv[i], "--capture") == 0)
+        if (strcmp(argv[index], "--capture") == 0)
         {
-            ++i;
+            ++index;
         }
-        else if (argv[i][0] != '-')
+        else if (argv[index][0] != '-')
         {
-            folder = argv[i];
+            folder = argv[index];
         }
     }
 
@@ -765,24 +765,24 @@ int main(int argc, char **argv)
 
     while (!WindowShouldClose())
     {
-        float dt = GetFrameTime();
+        float delta_seconds = GetFrameTime();
 
         if (capturing)
         {
             scripted_input(&game, step);
 
-            dt = CAPTURE_STEP;
+            delta_seconds = CAPTURE_STEP;
         }
         else
         {
             plib_input_poll(&game.input, &input_config);
 
-            dt = dt > 0.1f ? 0.1f : dt;
+            delta_seconds = delta_seconds > 0.1f ? 0.1f : delta_seconds;
         }
 
         if (game.bodies[game.view].loaded)
         {
-            update(&game, dt);
+            update(&game, delta_seconds);
         }
 
         plib_input_end_step(&game.input);
@@ -806,11 +806,11 @@ int main(int argc, char **argv)
         step += 1;
     }
 
-    for (int i = 0; i < VIEW_COUNT; ++i)
+    for (int view_index = 0; view_index < VIEW_COUNT; ++view_index)
     {
-        if (game.bodies[i].loaded)
+        if (game.bodies[view_index].loaded)
         {
-            plib_aseprite_sprite_unload(&game.bodies[i].sprite);
+            plib_aseprite_sprite_unload(&game.bodies[view_index].sprite);
         }
     }
 

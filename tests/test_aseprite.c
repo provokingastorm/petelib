@@ -38,213 +38,213 @@ typedef struct buffer_s
     int frame_chunks;
 } buffer_t;
 
-static void put_bytes(buffer_t *const b, const void *const bytes, const size_t count)
+static void put_bytes(buffer_t *const buffer, const void *const bytes, const size_t count)
 {
-    if (b->size + count > b->capacity)
+    if (buffer->size + count > buffer->capacity)
     {
-        b->capacity = (b->size + count) * 2 + 256;
-        b->data = (unsigned char *)realloc(b->data, b->capacity);
+        buffer->capacity = (buffer->size + count) * 2 + 256;
+        buffer->data = (unsigned char *)realloc(buffer->data, buffer->capacity);
     }
 
-    memcpy(b->data + b->size, bytes, count);
+    memcpy(buffer->data + buffer->size, bytes, count);
 
-    b->size += count;
+    buffer->size += count;
 }
 
-static void put8(buffer_t *const b, const unsigned int v)
+static void put8(buffer_t *const buffer, const unsigned int value)
 {
-    const unsigned char byte = (unsigned char)v;
+    const unsigned char byte = (unsigned char)value;
 
-    put_bytes(b, &byte, 1);
+    put_bytes(buffer, &byte, 1);
 }
 
-static void put16(buffer_t *const b, const unsigned int v)
+static void put16(buffer_t *const buffer, const unsigned int value)
 {
-    put8(b, v & 0xFF);
-    put8(b, (v >> 8) & 0xFF);
+    put8(buffer, value & 0xFF);
+    put8(buffer, (value >> 8) & 0xFF);
 }
 
-static void put32(buffer_t *const b, const unsigned int v)
+static void put32(buffer_t *const buffer, const unsigned int value)
 {
-    put16(b, v & 0xFFFF);
-    put16(b, (v >> 16) & 0xFFFF);
+    put16(buffer, value & 0xFFFF);
+    put16(buffer, (value >> 16) & 0xFFFF);
 }
 
-static void put_zeros(buffer_t *const b, int count)
+static void put_zeros(buffer_t *const buffer, int count)
 {
     while (count-- > 0)
     {
-        put8(b, 0);
+        put8(buffer, 0);
     }
 }
 
-static void put_string(buffer_t *const b, const char *const s)
+static void put_string(buffer_t *const buffer, const char *const text)
 {
-    put16(b, (unsigned int)strlen(s));
-    put_bytes(b, s, strlen(s));
+    put16(buffer, (unsigned int)strlen(text));
+    put_bytes(buffer, text, strlen(text));
 }
 
-static void patch32(buffer_t *const b, const size_t at, const unsigned int v)
+static void patch32(buffer_t *const buffer, const size_t offset, const unsigned int value)
 {
-    b->data[at] = (unsigned char)(v & 0xFF);
-    b->data[at + 1] = (unsigned char)((v >> 8) & 0xFF);
-    b->data[at + 2] = (unsigned char)((v >> 16) & 0xFF);
-    b->data[at + 3] = (unsigned char)((v >> 24) & 0xFF);
+    buffer->data[offset] = (unsigned char)(value & 0xFF);
+    buffer->data[offset + 1] = (unsigned char)((value >> 8) & 0xFF);
+    buffer->data[offset + 2] = (unsigned char)((value >> 16) & 0xFF);
+    buffer->data[offset + 3] = (unsigned char)((value >> 24) & 0xFF);
 }
 
-static void write_header(buffer_t *const b, const int frames, const int width, const int height,
+static void write_header(buffer_t *const buffer, const int frames, const int width, const int height,
                          const int depth, const int transparent_index)
 {
-    memset(b, 0, sizeof(*b));
-    put32(b, 0); /* patched by finish_file */
-    put16(b, 0xA5E0);
-    put16(b, (unsigned int)frames);
-    put16(b, (unsigned int)width);
-    put16(b, (unsigned int)height);
-    put16(b, (unsigned int)depth);
-    put32(b, 1); /* layer opacity is valid */
-    put16(b, 100);
-    put_zeros(b, 8);
-    put8(b, (unsigned int)transparent_index);
-    put_zeros(b, 3);
-    put16(b, 0);
-    put8(b, 1);
-    put8(b, 1);
-    put_zeros(b, 8);
-    put_zeros(b, 84);
+    memset(buffer, 0, sizeof(*buffer));
+    put32(buffer, 0); /* patched by finish_file */
+    put16(buffer, 0xA5E0);
+    put16(buffer, (unsigned int)frames);
+    put16(buffer, (unsigned int)width);
+    put16(buffer, (unsigned int)height);
+    put16(buffer, (unsigned int)depth);
+    put32(buffer, 1); /* layer opacity is valid */
+    put16(buffer, 100);
+    put_zeros(buffer, 8);
+    put8(buffer, (unsigned int)transparent_index);
+    put_zeros(buffer, 3);
+    put16(buffer, 0);
+    put8(buffer, 1);
+    put8(buffer, 1);
+    put_zeros(buffer, 8);
+    put_zeros(buffer, 84);
 }
 
-static void begin_frame(buffer_t *const b, const int duration)
+static void begin_frame(buffer_t *const buffer, const int duration)
 {
-    b->frame_start = b->size;
-    b->frame_chunks = 0;
+    buffer->frame_start = buffer->size;
+    buffer->frame_chunks = 0;
 
-    put32(b, 0);
-    put16(b, 0xF1FA);
-    put16(b, 0);
-    put16(b, (unsigned int)duration);
-    put_zeros(b, 2);
-    put32(b, 0);
+    put32(buffer, 0);
+    put16(buffer, 0xF1FA);
+    put16(buffer, 0);
+    put16(buffer, (unsigned int)duration);
+    put_zeros(buffer, 2);
+    put32(buffer, 0);
 }
 
-static void end_frame(buffer_t *const b)
+static void end_frame(buffer_t *const buffer)
 {
-    patch32(b, b->frame_start, (unsigned int)(b->size - b->frame_start));
+    patch32(buffer, buffer->frame_start, (unsigned int)(buffer->size - buffer->frame_start));
 
-    b->data[b->frame_start + 6] = (unsigned char)b->frame_chunks;
+    buffer->data[buffer->frame_start + 6] = (unsigned char)buffer->frame_chunks;
 
-    patch32(b, b->frame_start + 12, (unsigned int)b->frame_chunks);
+    patch32(buffer, buffer->frame_start + 12, (unsigned int)buffer->frame_chunks);
 }
 
-static size_t begin_chunk(buffer_t *const b, const unsigned int type)
+static size_t begin_chunk(buffer_t *const buffer, const unsigned int type)
 {
-    const size_t at = b->size;
+    const size_t chunk_start = buffer->size;
 
-    put32(b, 0);
-    put16(b, type);
+    put32(buffer, 0);
+    put16(buffer, type);
 
-    b->frame_chunks += 1;
-    return at;
+    buffer->frame_chunks += 1;
+    return chunk_start;
 }
 
-static void end_chunk(buffer_t *const b, const size_t at)
+static void end_chunk(buffer_t *const buffer, const size_t chunk_start)
 {
-    patch32(b, at, (unsigned int)(b->size - at));
+    patch32(buffer, chunk_start, (unsigned int)(buffer->size - chunk_start));
 }
 
-static void finish_file(buffer_t *const b)
+static void finish_file(buffer_t *const buffer)
 {
-    patch32(b, 0, (unsigned int)b->size);
+    patch32(buffer, 0, (unsigned int)buffer->size);
 }
 
-static void put_layer(buffer_t *const b, const char *const name, const unsigned int flags,
+static void put_layer(buffer_t *const buffer, const char *const name, const unsigned int flags,
                       const unsigned int type, const unsigned int child_level,
                       const unsigned int opacity)
 {
-    const size_t at = begin_chunk(b, 0x2004);
+    const size_t chunk_start = begin_chunk(buffer, 0x2004);
 
-    put16(b, flags);
-    put16(b, type);
-    put16(b, child_level);
-    put16(b, 0);
-    put16(b, 0);
-    put16(b, 0);
-    put8(b, opacity);
-    put_zeros(b, 3);
-    put_string(b, name);
+    put16(buffer, flags);
+    put16(buffer, type);
+    put16(buffer, child_level);
+    put16(buffer, 0);
+    put16(buffer, 0);
+    put16(buffer, 0);
+    put8(buffer, opacity);
+    put_zeros(buffer, 3);
+    put_string(buffer, name);
 
     if (type == 2)
     {
-        put32(b, 0); /* tileset 0 */
+        put32(buffer, 0); /* tileset 0 */
     }
 
-    end_chunk(b, at);
+    end_chunk(buffer, chunk_start);
 }
 
-static void put_cel_header(buffer_t *const b, const int layer, const int x, const int y,
+static void put_cel_header(buffer_t *const buffer, const int layer, const int x, const int y,
                            const int opacity, const int type, const int z_index)
 {
-    put16(b, (unsigned int)layer);
-    put16(b, (unsigned int)(x & 0xFFFF));
-    put16(b, (unsigned int)(y & 0xFFFF));
-    put8(b, (unsigned int)opacity);
-    put16(b, (unsigned int)type);
-    put16(b, (unsigned int)(z_index & 0xFFFF));
-    put_zeros(b, 5);
+    put16(buffer, (unsigned int)layer);
+    put16(buffer, (unsigned int)(x & 0xFFFF));
+    put16(buffer, (unsigned int)(y & 0xFFFF));
+    put8(buffer, (unsigned int)opacity);
+    put16(buffer, (unsigned int)type);
+    put16(buffer, (unsigned int)(z_index & 0xFFFF));
+    put_zeros(buffer, 5);
 }
 
-static void put_raw_cel(buffer_t *const b, const int layer, const int x, const int y,
+static void put_raw_cel(buffer_t *const buffer, const int layer, const int x, const int y,
                         const int opacity, const int z_index, const int width, const int height,
                         const unsigned char *const pixels, const size_t pixel_bytes)
 {
-    const size_t at = begin_chunk(b, 0x2005);
+    const size_t chunk_start = begin_chunk(buffer, 0x2005);
 
-    put_cel_header(b, layer, x, y, opacity, 0, z_index);
-    put16(b, (unsigned int)width);
-    put16(b, (unsigned int)height);
-    put_bytes(b, pixels, pixel_bytes);
-    end_chunk(b, at);
+    put_cel_header(buffer, layer, x, y, opacity, 0, z_index);
+    put16(buffer, (unsigned int)width);
+    put16(buffer, (unsigned int)height);
+    put_bytes(buffer, pixels, pixel_bytes);
+    end_chunk(buffer, chunk_start);
 }
 
 static unsigned int adler32(const unsigned char *const data, const size_t size)
 {
-    unsigned int a = 1;
-    unsigned int s = 0;
+    unsigned int low_sum = 1;
+    unsigned int high_sum = 0;
 
-    for (size_t i = 0; i < size; ++i)
+    for (size_t index = 0; index < size; ++index)
     {
-        a = (a + data[i]) % 65521u;
-        s = (s + a) % 65521u;
+        low_sum = (low_sum + data[index]) % 65521u;
+        high_sum = (high_sum + low_sum) % 65521u;
     }
 
-    return (s << 16) | a;
+    return (high_sum << 16) | low_sum;
 }
 
 /** @brief A zlib stream made of one stored block (no compression). */
-static void put_zlib_stored(buffer_t *const b, const unsigned char *const data, const size_t size)
+static void put_zlib_stored(buffer_t *const buffer, const unsigned char *const data, const size_t size)
 {
-    put8(b, 0x78);
-    put8(b, 0x01);
-    put8(b, 0x01); /* final block, stored */
-    put16(b, (unsigned int)size);
-    put16(b, (unsigned int)(~size & 0xFFFF));
-    put_bytes(b, data, size);
+    put8(buffer, 0x78);
+    put8(buffer, 0x01);
+    put8(buffer, 0x01); /* final block, stored */
+    put16(buffer, (unsigned int)size);
+    put16(buffer, (unsigned int)(~size & 0xFFFF));
+    put_bytes(buffer, data, size);
 
     const unsigned int check = adler32(data, size);
 
-    put8(b, (check >> 24) & 0xFF);
-    put8(b, (check >> 16) & 0xFF);
-    put8(b, (check >> 8) & 0xFF);
-    put8(b, check & 0xFF);
+    put8(buffer, (check >> 24) & 0xFF);
+    put8(buffer, (check >> 16) & 0xFF);
+    put8(buffer, (check >> 8) & 0xFF);
+    put8(buffer, check & 0xFF);
 }
 
-static void put_linked_cel(buffer_t *const b, const int layer, const int frame)
+static void put_linked_cel(buffer_t *const buffer, const int layer, const int frame)
 {
-    const size_t at = begin_chunk(b, 0x2005);
+    const size_t chunk_start = begin_chunk(buffer, 0x2005);
 
-    put_cel_header(b, layer, 0, 0, 255, 1, 0);
-    put16(b, (unsigned int)frame);
-    end_chunk(b, at);
+    put_cel_header(buffer, layer, 0, 0, 255, 1, 0);
+    put16(buffer, (unsigned int)frame);
+    end_chunk(buffer, chunk_start);
 }
 
 typedef struct test_tag_s
@@ -253,49 +253,49 @@ typedef struct test_tag_s
     int from, to, direction, repeat;
 } test_tag_t;
 
-static void put_tags(buffer_t *const b, const test_tag_t *const tags, const int count)
+static void put_tags(buffer_t *const buffer, const test_tag_t *const tags, const int count)
 {
-    const size_t at = begin_chunk(b, 0x2018);
+    const size_t chunk_start = begin_chunk(buffer, 0x2018);
 
-    put16(b, (unsigned int)count);
-    put_zeros(b, 8);
+    put16(buffer, (unsigned int)count);
+    put_zeros(buffer, 8);
 
-    for (int i = 0; i < count; ++i)
+    for (int index = 0; index < count; ++index)
     {
-        put16(b, (unsigned int)tags[i].from);
-        put16(b, (unsigned int)tags[i].to);
-        put8(b, (unsigned int)tags[i].direction);
-        put16(b, (unsigned int)tags[i].repeat);
-        put_zeros(b, 6);
-        put8(b, 10);
-        put8(b, 20);
-        put8(b, 30);
-        put8(b, 0);
-        put_string(b, tags[i].name);
+        put16(buffer, (unsigned int)tags[index].from);
+        put16(buffer, (unsigned int)tags[index].to);
+        put8(buffer, (unsigned int)tags[index].direction);
+        put16(buffer, (unsigned int)tags[index].repeat);
+        put_zeros(buffer, 6);
+        put8(buffer, 10);
+        put8(buffer, 20);
+        put8(buffer, 30);
+        put8(buffer, 0);
+        put_string(buffer, tags[index].name);
     }
 
-    end_chunk(b, at);
+    end_chunk(buffer, chunk_start);
 }
 
-static void put_palette(buffer_t *const b, const Color *const colors, const int count)
+static void put_palette(buffer_t *const buffer, const Color *const colors, const int count)
 {
-    const size_t at = begin_chunk(b, 0x2019);
+    const size_t chunk_start = begin_chunk(buffer, 0x2019);
 
-    put32(b, (unsigned int)count);
-    put32(b, 0);
-    put32(b, (unsigned int)(count - 1));
-    put_zeros(b, 8);
+    put32(buffer, (unsigned int)count);
+    put32(buffer, 0);
+    put32(buffer, (unsigned int)(count - 1));
+    put_zeros(buffer, 8);
 
-    for (int i = 0; i < count; ++i)
+    for (int index = 0; index < count; ++index)
     {
-        put16(b, 0);
-        put8(b, colors[i].r);
-        put8(b, colors[i].g);
-        put8(b, colors[i].b);
-        put8(b, colors[i].a);
+        put16(buffer, 0);
+        put8(buffer, colors[index].r);
+        put8(buffer, colors[index].g);
+        put8(buffer, colors[index].b);
+        put8(buffer, colors[index].a);
     }
 
-    end_chunk(b, at);
+    end_chunk(buffer, chunk_start);
 }
 
 /* ======================================================================== */
@@ -307,23 +307,23 @@ static const unsigned char *pixel_at(const Image image, const int x, const int y
     return (const unsigned char *)image.data + ((size_t)y * image.width + x) * 4;
 }
 
-static bool near(const int a, const int b)
+static bool near(const int actual, const int expected)
 {
-    return a - b <= 1 && b - a <= 1;
+    return actual - expected <= 1 && expected - actual <= 1;
 }
 
-static bool pixel_is(const Image image, const int x, const int y, const int r, const int g,
-                     const int b, const int a)
+static bool pixel_is(const Image image, const int x, const int y, const int red, const int green,
+                     const int blue, const int alpha)
 {
-    const unsigned char *const p = pixel_at(image, x, y);
-    const bool ok = near(p[0], r) && near(p[1], g) && near(p[2], b) && near(p[3], a);
+    const unsigned char *const pixel = pixel_at(image, x, y);
+    const bool matches = near(pixel[0], red) && near(pixel[1], green) && near(pixel[2], blue) && near(pixel[3], alpha);
 
-    if (!ok)
+    if (!matches)
     {
-        printf("  pixel (%d,%d) is %d,%d,%d,%d, expected %d,%d,%d,%d\n", x, y, p[0], p[1], p[2], p[3], r, g, b, a);
+        printf("  pixel (%d,%d) is %d,%d,%d,%d, expected %d,%d,%d,%d\n", x, y, pixel[0], pixel[1], pixel[2], pixel[3], red, green, blue, alpha);
     }
 
-    return ok;
+    return matches;
 }
 
 /* ======================================================================== */
@@ -344,93 +344,93 @@ static bool pixel_is(const Image image, const int x, const int y, const int r, c
  * 4 inside  visible child of the hidden group, white
  * @endverbatim
  */
-static void build_rgba_doc(buffer_t *const b)
+static void build_rgba_doc(buffer_t *const buffer)
 {
     static const unsigned char fixed_huffman_blue_green[] = { 0x78, 0xda, 0x63, 0x60, 0xf8, 0xff, 0x9f, 0xe1, 0x3f, 0xc3, 0x7f, 0x00, 0x0e, 0xf9, 0x03, 0xfd };
     static const unsigned char blue_green[8] = { 0, 0, 255, 255, 0, 255, 0, 255 };
     unsigned char red[4 * 2 * 4];
     unsigned char white[4 * 2 * 4];
 
-    for (int i = 0; i < 8; ++i)
+    for (int pixel_index = 0; pixel_index < 8; ++pixel_index)
     {
-        red[i * 4 + 0] = 255;
-        red[i * 4 + 1] = 0;
-        red[i * 4 + 2] = 0;
-        red[i * 4 + 3] = 255;
+        red[pixel_index * 4 + 0] = 255;
+        red[pixel_index * 4 + 1] = 0;
+        red[pixel_index * 4 + 2] = 0;
+        red[pixel_index * 4 + 3] = 255;
     }
 
     memset(white, 255, sizeof(white));
 
     static const test_tag_t tags[] = { { "all", 0, 2, 0, 0 }, { "back", 0, 2, 1, 0 }, { "bounce", 0, 2, 2, 2 }, { "once", 1, 1, 0, 1 }, { "bounce_back", 0, 2, 3, 0 } };
 
-    write_header(b, 3, 4, 2, 32, 0);
+    write_header(buffer, 3, 4, 2, 32, 0);
 
-    begin_frame(b, 100);
-    put_layer(b, "bg", 1, 0, 0, 255);
-    put_layer(b, "top", 1, 0, 0, 128);
-    put_layer(b, "hidden", 0, 0, 0, 255);
-    put_layer(b, "grp", 0, 1, 0, 255);
-    put_layer(b, "inside", 1, 0, 1, 255);
-    put_tags(b, tags, (int)(sizeof(tags) / sizeof(tags[0])));
-    put_raw_cel(b, 0, 0, 0, 255, 0, 4, 2, red, sizeof(red));
+    begin_frame(buffer, 100);
+    put_layer(buffer, "bg", 1, 0, 0, 255);
+    put_layer(buffer, "top", 1, 0, 0, 128);
+    put_layer(buffer, "hidden", 0, 0, 0, 255);
+    put_layer(buffer, "grp", 0, 1, 0, 255);
+    put_layer(buffer, "inside", 1, 0, 1, 255);
+    put_tags(buffer, tags, (int)(sizeof(tags) / sizeof(tags[0])));
+    put_raw_cel(buffer, 0, 0, 0, 255, 0, 4, 2, red, sizeof(red));
     {
-        const size_t at = begin_chunk(b, 0x2005);
+        const size_t chunk_start = begin_chunk(buffer, 0x2005);
 
-        put_cel_header(b, 1, 1, 0, 255, 2, 0);
-        put16(b, 2);
-        put16(b, 1);
-        put_bytes(b, fixed_huffman_blue_green, sizeof(fixed_huffman_blue_green));
-        end_chunk(b, at);
+        put_cel_header(buffer, 1, 1, 0, 255, 2, 0);
+        put16(buffer, 2);
+        put16(buffer, 1);
+        put_bytes(buffer, fixed_huffman_blue_green, sizeof(fixed_huffman_blue_green));
+        end_chunk(buffer, chunk_start);
     }
-    put_raw_cel(b, 2, 0, 0, 255, 0, 4, 2, white, sizeof(white));
-    put_raw_cel(b, 4, 0, 0, 255, 0, 4, 2, white, sizeof(white));
+    put_raw_cel(buffer, 2, 0, 0, 255, 0, 4, 2, white, sizeof(white));
+    put_raw_cel(buffer, 4, 0, 0, 255, 0, 4, 2, white, sizeof(white));
     {
         /* slice "feet": bounds (1,1,2,1), pivot (1,0) */
-        const size_t at = begin_chunk(b, 0x2022);
+        const size_t chunk_start = begin_chunk(buffer, 0x2022);
 
-        put32(b, 1);
-        put32(b, 2);
-        put32(b, 0);
-        put_string(b, "feet");
-        put32(b, 0);
-        put32(b, 1);
-        put32(b, 1);
-        put32(b, 2);
-        put32(b, 1);
-        put32(b, 1);
-        put32(b, 0);
-        end_chunk(b, at);
+        put32(buffer, 1);
+        put32(buffer, 2);
+        put32(buffer, 0);
+        put_string(buffer, "feet");
+        put32(buffer, 0);
+        put32(buffer, 1);
+        put32(buffer, 1);
+        put32(buffer, 2);
+        put32(buffer, 1);
+        put32(buffer, 1);
+        put32(buffer, 0);
+        end_chunk(buffer, chunk_start);
     }
-    end_frame(b);
+    end_frame(buffer);
 
-    begin_frame(b, 200);
-    put_linked_cel(b, 0, 0);
+    begin_frame(buffer, 200);
+    put_linked_cel(buffer, 0, 0);
     {
-        const size_t at = begin_chunk(b, 0x2005);
+        const size_t chunk_start = begin_chunk(buffer, 0x2005);
 
-        put_cel_header(b, 1, -1, 1, 255, 2, 0);
-        put16(b, 2);
-        put16(b, 1);
-        put_zlib_stored(b, blue_green, sizeof(blue_green));
-        end_chunk(b, at);
+        put_cel_header(buffer, 1, -1, 1, 255, 2, 0);
+        put16(buffer, 2);
+        put16(buffer, 1);
+        put_zlib_stored(buffer, blue_green, sizeof(blue_green));
+        end_chunk(buffer, chunk_start);
     }
-    end_frame(b);
+    end_frame(buffer);
 
-    begin_frame(b, 50);
-    put_linked_cel(b, 0, 0);
-    put_raw_cel(b, 1, 0, 0, 255, -1, 2, 1, blue_green, sizeof(blue_green));
-    end_frame(b);
+    begin_frame(buffer, 50);
+    put_linked_cel(buffer, 0, 0);
+    put_raw_cel(buffer, 1, 0, 0, 255, -1, 2, 1, blue_green, sizeof(blue_green));
+    end_frame(buffer);
 
-    finish_file(b);
+    finish_file(buffer);
 }
 
 static void test_rgba_document(void)
 {
     printf("rgba document\n");
-    buffer_t b;
-    build_rgba_doc(&b);
+    buffer_t buffer;
+    build_rgba_doc(&buffer);
     plib_aseprite_t ase;
-    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
 
     CHECK(ase.width == 4 && ase.height == 2 && ase.color_depth == 32);
     CHECK(ase.frame_count == 3);
@@ -506,13 +506,13 @@ static void test_rgba_document(void)
     for (int frame = 0; frame < ase.frame_count; ++frame)
     {
         image = plib_aseprite_frame_image(&ase, frame);
-        const int ox = (frame % 2) * 6 + 1;
-        const int oy = (frame / 2) * 4 + 1;
+        const int origin_x = (frame % 2) * 6 + 1;
+        const int origin_y = (frame / 2) * 4 + 1;
         bool same = true;
 
         for (int y = 0; y < 2; ++y)
         {
-            same = same && memcmp(pixel_at(atlas, ox, oy + y), pixel_at(image, 0, y), 16) == 0;
+            same = same && memcmp(pixel_at(atlas, origin_x, origin_y + y), pixel_at(image, 0, y), 16) == 0;
         }
 
         CHECK(same);
@@ -525,7 +525,7 @@ static void test_rgba_document(void)
     plib_aseprite_unload(&ase);
     CHECK(ase.frame_count == 0 && ase.cels == NULL);
     plib_aseprite_unload(&ase); /* twice is fine */
-    free(b.data);
+    free(buffer.data);
 }
 
 static void test_indexed_and_grayscale(void)
@@ -533,24 +533,24 @@ static void test_indexed_and_grayscale(void)
     printf("indexed and grayscale\n");
 
     static const Color palette[3] = { { 9, 9, 9, 255 }, { 255, 255, 0, 255 }, { 0, 255, 255, 255 } };
-    buffer_t b;
-    write_header(&b, 1, 2, 1, 8, 0);
-    begin_frame(&b, 0); /* 0 falls back to the header speed */
-    put_palette(&b, palette, 3);
-    put_layer(&b, "background", 1 | 8, 0, 0, 255);
-    put_layer(&b, "ink", 1, 0, 0, 255);
+    buffer_t buffer;
+    write_header(&buffer, 1, 2, 1, 8, 0);
+    begin_frame(&buffer, 0); /* 0 falls back to the header speed */
+    put_palette(&buffer, palette, 3);
+    put_layer(&buffer, "background", 1 | 8, 0, 0, 255);
+    put_layer(&buffer, "ink", 1, 0, 0, 255);
     {
         static const unsigned char back[2] = { 0, 2 };
         static const unsigned char ink[2] = { 1, 0 };
 
-        put_raw_cel(&b, 0, 0, 0, 255, 0, 2, 1, back, 2);
-        put_raw_cel(&b, 1, 0, 0, 255, 0, 2, 1, ink, 2);
+        put_raw_cel(&buffer, 0, 0, 0, 255, 0, 2, 1, back, 2);
+        put_raw_cel(&buffer, 1, 0, 0, 255, 0, 2, 1, ink, 2);
     }
-    end_frame(&b);
-    finish_file(&b);
+    end_frame(&buffer);
+    finish_file(&buffer);
 
     plib_aseprite_t ase;
-    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
     CHECK(ase.color_depth == 8 && ase.palette_count == 3);
     CHECK(ase.frames[0].duration_ms == 100);
 
@@ -566,26 +566,26 @@ static void test_indexed_and_grayscale(void)
     CHECK(pixel_is(image, 0, 0, 9, 9, 9, 255)); /* index 0 opaque on background */
     UnloadImage(image);
     plib_aseprite_unload(&ase);
-    free(b.data);
+    free(buffer.data);
 
-    write_header(&b, 1, 1, 1, 16, 0);
-    begin_frame(&b, 100);
-    put_layer(&b, "gray", 1, 0, 0, 255);
+    write_header(&buffer, 1, 1, 1, 16, 0);
+    begin_frame(&buffer, 100);
+    put_layer(&buffer, "gray", 1, 0, 0, 255);
     {
         static const unsigned char value_alpha[2] = { 200, 255 };
 
-        put_raw_cel(&b, 0, 0, 0, 255, 0, 1, 1, value_alpha, 2);
+        put_raw_cel(&buffer, 0, 0, 0, 255, 0, 1, 1, value_alpha, 2);
     }
-    end_frame(&b);
-    finish_file(&b);
-    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
+    end_frame(&buffer);
+    finish_file(&buffer);
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
 
     image = plib_aseprite_frame_image(&ase, 0);
 
     CHECK(pixel_is(image, 0, 0, 200, 200, 200, 255));
     UnloadImage(image);
     plib_aseprite_unload(&ase);
-    free(b.data);
+    free(buffer.data);
 }
 
 static void test_tilemap(void)
@@ -602,49 +602,49 @@ static void test_tilemap(void)
     const unsigned int x_flip = 0x20000000u;
     const unsigned char map[8] = { 1, 0, 0, 0, 1, 0, 0, (unsigned char)(x_flip >> 24) };
 
-    buffer_t b;
-    write_header(&b, 1, 4, 2, 32, 0);
-    begin_frame(&b, 100);
+    buffer_t buffer;
+    write_header(&buffer, 1, 4, 2, 32, 0);
+    begin_frame(&buffer, 100);
     {
-        const size_t at = begin_chunk(&b, 0x2023);
+        const size_t chunk_start = begin_chunk(&buffer, 0x2023);
 
-        put32(&b, 0);
-        put32(&b, 2);
-        put32(&b, 2);
-        put16(&b, 2);
-        put16(&b, 2);
-        put16(&b, 1);
-        put_zeros(&b, 14);
-        put_string(&b, "tiles");
-        buffer_t z;
-        memset(&z, 0, sizeof(z));
-        put_zlib_stored(&z, tiles, sizeof(tiles));
-        put32(&b, (unsigned int)z.size);
-        put_bytes(&b, z.data, z.size);
-        free(z.data);
-        end_chunk(&b, at);
+        put32(&buffer, 0);
+        put32(&buffer, 2);
+        put32(&buffer, 2);
+        put16(&buffer, 2);
+        put16(&buffer, 2);
+        put16(&buffer, 1);
+        put_zeros(&buffer, 14);
+        put_string(&buffer, "tiles");
+        buffer_t compressed;
+        memset(&compressed, 0, sizeof(compressed));
+        put_zlib_stored(&compressed, tiles, sizeof(tiles));
+        put32(&buffer, (unsigned int)compressed.size);
+        put_bytes(&buffer, compressed.data, compressed.size);
+        free(compressed.data);
+        end_chunk(&buffer, chunk_start);
     }
-    put_layer(&b, "map", 1, 2, 0, 255);
+    put_layer(&buffer, "map", 1, 2, 0, 255);
     {
-        const size_t at = begin_chunk(&b, 0x2005);
+        const size_t chunk_start = begin_chunk(&buffer, 0x2005);
 
-        put_cel_header(&b, 0, 0, 0, 255, 3, 0);
-        put16(&b, 2);
-        put16(&b, 1);
-        put16(&b, 32);
-        put32(&b, 0x1FFFFFFFu);
-        put32(&b, x_flip);
-        put32(&b, 0x40000000u);
-        put32(&b, 0x80000000u);
-        put_zeros(&b, 10);
-        put_zlib_stored(&b, map, sizeof(map));
-        end_chunk(&b, at);
+        put_cel_header(&buffer, 0, 0, 0, 255, 3, 0);
+        put16(&buffer, 2);
+        put16(&buffer, 1);
+        put16(&buffer, 32);
+        put32(&buffer, 0x1FFFFFFFu);
+        put32(&buffer, x_flip);
+        put32(&buffer, 0x40000000u);
+        put32(&buffer, 0x80000000u);
+        put_zeros(&buffer, 10);
+        put_zlib_stored(&buffer, map, sizeof(map));
+        end_chunk(&buffer, chunk_start);
     }
-    end_frame(&b);
-    finish_file(&b);
+    end_frame(&buffer);
+    finish_file(&buffer);
 
     plib_aseprite_t ase;
-    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
     CHECK(ase.tileset_count == 1 && ase.tilesets[0].tile_count == 2);
     CHECK(ase.layers[0].type == PLIB_ASEPRITE_LAYER_TILEMAP);
 
@@ -658,52 +658,52 @@ static void test_tilemap(void)
     CHECK(pixel_is(image, 2, 1, 255, 255, 255, 255));
     UnloadImage(image);
     plib_aseprite_unload(&ase);
-    free(b.data);
+    free(buffer.data);
 }
 
 static void test_corrupt_input(void)
 {
     printf("corrupt input\n");
-    buffer_t b;
-    build_rgba_doc(&b);
+    buffer_t buffer;
+    build_rgba_doc(&buffer);
     plib_aseprite_t ase;
 
-    CHECK(!plib_aseprite_load_from_memory(&ase, b.data, 100));
+    CHECK(!plib_aseprite_load_from_memory(&ase, buffer.data, 100));
     CHECK(ase.frame_count == 0 && ase.frames == NULL);
 
-    CHECK(!plib_aseprite_load_from_memory(&ase, b.data, b.size - 7));
+    CHECK(!plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size - 7));
     CHECK(ase.cels == NULL);
 
     CHECK(!plib_aseprite_load_from_memory(&ase, NULL, 0));
 
-    unsigned char *const copy = (unsigned char *)malloc(b.size);
+    unsigned char *const copy = (unsigned char *)malloc(buffer.size);
 
-    memcpy(copy, b.data, b.size);
+    memcpy(copy, buffer.data, buffer.size);
 
     copy[4] ^= 0xFF; /* header magic */
 
-    CHECK(!plib_aseprite_load_from_memory(&ase, copy, b.size));
+    CHECK(!plib_aseprite_load_from_memory(&ase, copy, buffer.size));
 
     /* Damage the fixed Huffman stream of frame 0's "top" cel. */
-    memcpy(copy, b.data, b.size);
+    memcpy(copy, buffer.data, buffer.size);
 
     static const unsigned char needle[4] = { 0x78, 0xda, 0x63, 0x60 };
 
-    for (size_t i = 0; i + 4 < b.size; ++i)
+    for (size_t offset = 0; offset + 4 < buffer.size; ++offset)
     {
-        if (memcmp(copy + i, needle, 4) == 0)
+        if (memcmp(copy + offset, needle, 4) == 0)
         {
-            copy[i + 5] ^= 0x5A;
-            copy[i + 6] ^= 0xA5;
+            copy[offset + 5] ^= 0x5A;
+            copy[offset + 6] ^= 0xA5;
             break;
         }
     }
 
-    CHECK(!plib_aseprite_load_from_memory(&ase, copy, b.size));
+    CHECK(!plib_aseprite_load_from_memory(&ase, copy, buffer.size));
     CHECK(ase.layers == NULL);
 
     free(copy);
-    free(b.data);
+    free(buffer.data);
 }
 
 /* ======================================================================== */
@@ -713,11 +713,11 @@ static void test_corrupt_input(void)
 static void test_player(void)
 {
     printf("tag player\n");
-    buffer_t b;
-    build_rgba_doc(&b);
+    buffer_t buffer;
+    build_rgba_doc(&buffer);
     plib_aseprite_t ase;
-    CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
-    free(b.data);
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
+    free(buffer.data);
     /* Frame durations: 100, 200, 50 ms. */
 
     plib_aseprite_anim_t anim;
@@ -761,9 +761,9 @@ static void test_player(void)
     const int expected[] = { 0, 1, 2, 1, 0 };
     bool sequence_ok = true;
 
-    for (int i = 0; i < 5; ++i)
+    for (int step = 0; step < 5; ++step)
     {
-        sequence_ok = sequence_ok && anim.frame == expected[i] && !anim.finished;
+        sequence_ok = sequence_ok && anim.frame == expected[step] && !anim.finished;
 
         plib_aseprite_anim_update(&anim, &ase, (float)ase.frames[anim.frame].duration_ms / 1000.0f + 0.0001f);
     }
@@ -899,9 +899,9 @@ static void test_mercia(const char *const folder)
 
     static const char *const map_tags[] = { "idle", "run", "run_down", "run_up", "hit", "groove", "death" };
 
-    for (int i = 0; i < 7; ++i)
+    for (int tag_index = 0; tag_index < 7; ++tag_index)
     {
-        CHECK(plib_aseprite_find_tag(&ase, map_tags[i]) == i);
+        CHECK(plib_aseprite_find_tag(&ase, map_tags[tag_index]) == tag_index);
     }
 
     const int run_up = plib_aseprite_find_tag(&ase, "run_up");

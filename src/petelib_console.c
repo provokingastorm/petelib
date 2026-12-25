@@ -15,18 +15,18 @@ void plib_console_init(plib_console_t *console)
     memset(console, 0, sizeof(*console));
 }
 
-static bool valid_command_char(char c)
+static bool valid_command_char(char character)
 {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+    return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_' || character == '-';
 }
 
 static plib_console_command_t *find_command(plib_console_t *console, const char *name)
 {
-    for (int i = 0; i < console->command_count; ++i)
+    for (int index = 0; index < console->command_count; ++index)
     {
-        if (strcmp(console->commands[i].name, name) == 0)
+        if (strcmp(console->commands[index].name, name) == 0)
         {
-            return &console->commands[i];
+            return &console->commands[index];
         }
     }
 
@@ -72,9 +72,9 @@ bool plib_console_register(plib_console_t *console, const char *name,
     return true;
 }
 
-static bool utf8_continuation(char c)
+static bool utf8_continuation(char character)
 {
-    return ((unsigned char)c & 0xc0u) == 0x80u;
+    return ((unsigned char)character & 0xc0u) == 0x80u;
 }
 
 void plib_console_print(plib_console_t *console, const char *line)
@@ -104,14 +104,14 @@ void plib_console_print(plib_console_t *console, const char *line)
     }
 }
 
-static bool is_space(char c)
+static bool is_space(char character)
 {
-    return c == ' ' || (c >= '\t' && c <= '\r');
+    return character == ' ' || (character >= '\t' && character <= '\r');
 }
 
-static bool is_quote(char c)
+static bool is_quote(char character)
 {
-    return c == '\'' || c == '"';
+    return character == '\'' || character == '"';
 }
 
 /**
@@ -146,24 +146,24 @@ static const char *parse_line(char *line, const char **words, int *count)
 
         while (*line != '\0' && (quote != '\0' || !is_space(*line)))
         {
-            const char c = *line++;
+            const char character = *line++;
 
-            if (c == quote)
+            if (character == quote)
             {
                 quote = '\0';
             }
-            else if (quote == '\0' && is_quote(c))
+            else if (quote == '\0' && is_quote(character))
             {
-                quote = c;
+                quote = character;
             }
-            else if (c == '\\' && quote != '\'' &&
+            else if (character == '\\' && quote != '\'' &&
                      (is_space(*line) || is_quote(*line) || *line == '\\'))
             {
                 *write++ = *line++;
             }
             else
             {
-                *write++ = c;
+                *write++ = character;
             }
         }
 
@@ -402,9 +402,9 @@ void plib_console_draw(const plib_console_t *console)
 
     int y = input_y - line_height;
 
-    for (int i = 0; i < console->output_count && y >= margin; ++i, y -= line_height)
+    for (int line_index = 0; line_index < console->output_count && y >= margin; ++line_index, y -= line_height)
     {
-        const int slot = (console->output_next - 1 - i + PLIB_CONSOLE_OUTPUT_SIZE) % PLIB_CONSOLE_OUTPUT_SIZE;
+        const int slot = (console->output_next - 1 - line_index + PLIB_CONSOLE_OUTPUT_SIZE) % PLIB_CONSOLE_OUTPUT_SIZE;
 
         DrawText(console->output[slot], margin, y, font_size, LIGHTGRAY);
     }

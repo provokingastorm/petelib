@@ -59,14 +59,14 @@ enum
 
 typedef struct inflate_s
 {
-    const unsigned char *in;
-    size_t in_size;
-    size_t in_pos;
-    unsigned int bit_buf;
+    const unsigned char *input;
+    size_t input_size;
+    size_t input_pos;
+    unsigned int bit_buffer;
     int bit_count;
-    unsigned char *out;
-    size_t out_size;
-    size_t out_pos;
+    unsigned char *output;
+    size_t output_size;
+    size_t output_pos;
     bool error;
 } inflate_t;
 
@@ -76,67 +76,67 @@ typedef struct huffman_s
     short symbol[288];
 } huffman_t;
 
-static int inflate_bits(inflate_t *const s, const int need)
+static int inflate_bits(inflate_t *const state, const int needed)
 {
-    unsigned int value = s->bit_buf;
+    unsigned int value = state->bit_buffer;
 
-    while (s->bit_count < need)
+    while (state->bit_count < needed)
     {
-        if (s->in_pos >= s->in_size)
+        if (state->input_pos >= state->input_size)
         {
-            s->error = true;
+            state->error = true;
             return 0;
         }
 
-        value |= (unsigned int)s->in[s->in_pos++] << s->bit_count;
-        s->bit_count += 8;
+        value |= (unsigned int)state->input[state->input_pos++] << state->bit_count;
+        state->bit_count += 8;
     }
 
-    s->bit_buf = value >> need;
-    s->bit_count -= need;
-    return (int)(value & ((1u << need) - 1u));
+    state->bit_buffer = value >> needed;
+    state->bit_count -= needed;
+    return (int)(value & ((1u << needed) - 1u));
 }
 
-static void inflate_put(inflate_t *const s, const unsigned char byte)
+static void inflate_put(inflate_t *const state, const unsigned char byte)
 {
-    if (s->out_pos >= s->out_size)
+    if (state->output_pos >= state->output_size)
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
-    s->out[s->out_pos++] = byte;
+    state->output[state->output_pos++] = byte;
 }
 
-static void inflate_stored(inflate_t *const s)
+static void inflate_stored(inflate_t *const state)
 {
-    s->bit_buf = 0;
-    s->bit_count = 0;
+    state->bit_buffer = 0;
+    state->bit_count = 0;
 
-    if (s->in_pos + 4 > s->in_size)
+    if (state->input_pos + 4 > state->input_size)
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
-    const unsigned int length = s->in[s->in_pos] | ((unsigned int)s->in[s->in_pos + 1] << 8);
-    const unsigned int inverse = s->in[s->in_pos + 2] | ((unsigned int)s->in[s->in_pos + 3] << 8);
-    s->in_pos += 4;
+    const unsigned int length = state->input[state->input_pos] | ((unsigned int)state->input[state->input_pos + 1] << 8);
+    const unsigned int inverse = state->input[state->input_pos + 2] | ((unsigned int)state->input[state->input_pos + 3] << 8);
+    state->input_pos += 4;
 
-    if (length != (~inverse & 0xFFFFu) || s->in_pos + length > s->in_size ||
-        s->out_pos + length > s->out_size)
+    if (length != (~inverse & 0xFFFFu) || state->input_pos + length > state->input_size ||
+        state->output_pos + length > state->output_size)
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
-    memcpy(s->out + s->out_pos, s->in + s->in_pos, length);
+    memcpy(state->output + state->output_pos, state->input + state->input_pos, length);
 
-    s->in_pos += length;
-    s->out_pos += length;
+    state->input_pos += length;
+    state->output_pos += length;
 }
 
-static int huffman_decode(inflate_t *const s, const huffman_t *const h)
+static int huffman_decode(inflate_t *const state, const huffman_t *const table)
 {
     int code = 0;
     int first = 0;
@@ -144,18 +144,18 @@ static int huffman_decode(inflate_t *const s, const huffman_t *const h)
 
     for (int length = 1; length < 16; ++length)
     {
-        code |= inflate_bits(s, 1);
+        code |= inflate_bits(state, 1);
 
-        if (s->error)
+        if (state->error)
         {
             return -1;
         }
 
-        const int count = h->count[length];
+        const int count = table->count[length];
 
         if (code - count < first)
         {
-            return h->symbol[index + (code - first)];
+            return table->symbol[index + (code - first)];
         }
 
         index += count;
@@ -164,42 +164,42 @@ static int huffman_decode(inflate_t *const s, const huffman_t *const h)
         code <<= 1;
     }
 
-    s->error = true;
+    state->error = true;
     return -1;
 }
 
 /**
  * @brief Builds a decoding table from code lengths.
- * @param[out] h Receives the table.
+ * @param[out] table Receives the table.
  * @param lengths Code length of each symbol.
- * @param n Number of symbols.
+ * @param symbol_count Number of symbols.
  * @return 0 for a complete code, > 0 incomplete, < 0 over-subscribed.
  */
-static int huffman_build(huffman_t *const h, const short *const lengths, const int n)
+static int huffman_build(huffman_t *const table, const short *const lengths, const int symbol_count)
 {
     short offsets[16];
-    memset(h->count, 0, sizeof(h->count));
+    memset(table->count, 0, sizeof(table->count));
 
-    for (int symbol = 0; symbol < n; ++symbol)
+    for (int symbol = 0; symbol < symbol_count; ++symbol)
     {
-        h->count[lengths[symbol]]++;
+        table->count[lengths[symbol]]++;
     }
 
-    if (h->count[0] == n)
+    if (table->count[0] == symbol_count)
     {
         return 0;
     }
 
-    int left = 1;
+    int codes_left = 1;
 
     for (int length = 1; length < 16; ++length)
     {
-        left <<= 1;
-        left -= h->count[length];
+        codes_left <<= 1;
+        codes_left -= table->count[length];
 
-        if (left < 0)
+        if (codes_left < 0)
         {
-            return left;
+            return codes_left;
         }
     }
 
@@ -207,42 +207,42 @@ static int huffman_build(huffman_t *const h, const short *const lengths, const i
 
     for (int length = 1; length < 15; ++length)
     {
-        offsets[length + 1] = (short)(offsets[length] + h->count[length]);
+        offsets[length + 1] = (short)(offsets[length] + table->count[length]);
     }
 
-    for (int symbol = 0; symbol < n; ++symbol)
+    for (int symbol = 0; symbol < symbol_count; ++symbol)
     {
         if (lengths[symbol] != 0)
         {
-            h->symbol[offsets[lengths[symbol]]++] = (short)symbol;
+            table->symbol[offsets[lengths[symbol]]++] = (short)symbol;
         }
     }
 
-    return left;
+    return codes_left;
 }
 
-static void inflate_codes(inflate_t *const s, const huffman_t *const lencode,
-                          const huffman_t *const distcode)
+static void inflate_codes(inflate_t *const state, const huffman_t *const length_table,
+                          const huffman_t *const distance_table)
 {
     static const short length_base[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
     static const short length_extra[29] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
-    static const short dist_base[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
-    static const short dist_extra[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
+    static const short distance_base[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
+    static const short distance_extra[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
 
     for (;;)
     {
-        int symbol = huffman_decode(s, lencode);
+        int symbol = huffman_decode(state, length_table);
 
-        if (s->error)
+        if (state->error)
         {
             return;
         }
 
         if (symbol < 256)
         {
-            inflate_put(s, (unsigned char)symbol);
+            inflate_put(state, (unsigned char)symbol);
 
-            if (s->error)
+            if (state->error)
             {
                 return;
             }
@@ -259,39 +259,39 @@ static void inflate_codes(inflate_t *const s, const huffman_t *const lencode,
 
         if (symbol >= 29)
         {
-            s->error = true;
+            state->error = true;
             return;
         }
 
-        const int length = length_base[symbol] + inflate_bits(s, length_extra[symbol]);
-        symbol = huffman_decode(s, distcode);
+        const int length = length_base[symbol] + inflate_bits(state, length_extra[symbol]);
+        symbol = huffman_decode(state, distance_table);
 
-        if (s->error || symbol < 0 || symbol >= 30)
+        if (state->error || symbol < 0 || symbol >= 30)
         {
-            s->error = true;
+            state->error = true;
             return;
         }
 
-        const size_t distance = (size_t)(dist_base[symbol] + inflate_bits(s, dist_extra[symbol]));
+        const size_t distance = (size_t)(distance_base[symbol] + inflate_bits(state, distance_extra[symbol]));
 
-        if (s->error || distance > s->out_pos || s->out_pos + (size_t)length > s->out_size)
+        if (state->error || distance > state->output_pos || state->output_pos + (size_t)length > state->output_size)
         {
-            s->error = true;
+            state->error = true;
             return;
         }
 
-        for (int i = 0; i < length; ++i)
+        for (int copied = 0; copied < length; ++copied)
         {
-            s->out[s->out_pos] = s->out[s->out_pos - distance];
-            s->out_pos += 1;
+            state->output[state->output_pos] = state->output[state->output_pos - distance];
+            state->output_pos += 1;
         }
     }
 }
 
-static void inflate_fixed(inflate_t *const s)
+static void inflate_fixed(inflate_t *const state)
 {
-    static huffman_t lencode;
-    static huffman_t distcode;
+    static huffman_t length_table;
+    static huffman_t distance_table;
     static bool built = false;
 
     if (!built)
@@ -319,43 +319,43 @@ static void inflate_fixed(inflate_t *const s)
             lengths[symbol] = 8;
         }
 
-        huffman_build(&lencode, lengths, 288);
+        huffman_build(&length_table, lengths, 288);
 
         for (symbol = 0; symbol < 30; ++symbol)
         {
             lengths[symbol] = 5;
         }
 
-        huffman_build(&distcode, lengths, 30);
+        huffman_build(&distance_table, lengths, 30);
 
         built = true;
     }
 
-    inflate_codes(s, &lencode, &distcode);
+    inflate_codes(state, &length_table, &distance_table);
 }
 
-static void inflate_dynamic(inflate_t *const s)
+static void inflate_dynamic(inflate_t *const state)
 {
     static const short order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
     short lengths[320];
-    huffman_t lencode;
-    huffman_t distcode;
+    huffman_t length_table;
+    huffman_t distance_table;
 
-    const int nlen = inflate_bits(s, 5) + 257;
-    const int ndist = inflate_bits(s, 5) + 1;
-    const int ncode = inflate_bits(s, 4) + 4;
+    const int length_count = inflate_bits(state, 5) + 257;
+    const int distance_count = inflate_bits(state, 5) + 1;
+    const int code_length_count = inflate_bits(state, 4) + 4;
 
-    if (s->error || nlen > 286 || ndist > 30)
+    if (state->error || length_count > 286 || distance_count > 30)
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
     int index = 0;
 
-    for (; index < ncode; ++index)
+    for (; index < code_length_count; ++index)
     {
-        lengths[order[index]] = (short)inflate_bits(s, 3);
+        lengths[order[index]] = (short)inflate_bits(state, 3);
     }
 
     for (; index < 19; ++index)
@@ -363,19 +363,19 @@ static void inflate_dynamic(inflate_t *const s)
         lengths[order[index]] = 0;
     }
 
-    if (s->error || huffman_build(&lencode, lengths, 19) != 0)
+    if (state->error || huffman_build(&length_table, lengths, 19) != 0)
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
     index = 0;
 
-    while (index < nlen + ndist)
+    while (index < length_count + distance_count)
     {
-        int symbol = huffman_decode(s, &lencode);
+        int symbol = huffman_decode(state, &length_table);
 
-        if (s->error)
+        if (state->error)
         {
             return;
         }
@@ -393,25 +393,25 @@ static void inflate_dynamic(inflate_t *const s)
         {
             if (index == 0)
             {
-                s->error = true;
+                state->error = true;
                 return;
             }
 
             value = lengths[index - 1];
-            repeat = 3 + inflate_bits(s, 2);
+            repeat = 3 + inflate_bits(state, 2);
         }
         else if (symbol == 17)
         {
-            repeat = 3 + inflate_bits(s, 3);
+            repeat = 3 + inflate_bits(state, 3);
         }
         else
         {
-            repeat = 11 + inflate_bits(s, 7);
+            repeat = 11 + inflate_bits(state, 7);
         }
 
-        if (s->error || index + repeat > nlen + ndist)
+        if (state->error || index + repeat > length_count + distance_count)
         {
-            s->error = true;
+            state->error = true;
             return;
         }
 
@@ -423,55 +423,55 @@ static void inflate_dynamic(inflate_t *const s)
 
     if (lengths[256] == 0)
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
-    int err = huffman_build(&lencode, lengths, nlen);
+    int build_result = huffman_build(&length_table, lengths, length_count);
 
-    if (err < 0 || (err > 0 && nlen - lencode.count[0] != 1))
+    if (build_result < 0 || (build_result > 0 && length_count - length_table.count[0] != 1))
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
-    err = huffman_build(&distcode, lengths + nlen, ndist);
+    build_result = huffman_build(&distance_table, lengths + length_count, distance_count);
 
-    if (err < 0 || (err > 0 && ndist - distcode.count[0] != 1))
+    if (build_result < 0 || (build_result > 0 && distance_count - distance_table.count[0] != 1))
     {
-        s->error = true;
+        state->error = true;
         return;
     }
 
-    inflate_codes(s, &lencode, &distcode);
+    inflate_codes(state, &length_table, &distance_table);
 }
 
-/** @brief Inflates a zlib stream into exactly out_size bytes. */
-static bool zlib_inflate(const unsigned char *const in, const size_t in_size,
-                         unsigned char *const out, const size_t out_size)
+/** @brief Inflates a zlib stream into exactly output_size bytes. */
+static bool zlib_inflate(const unsigned char *const input, const size_t input_size,
+                         unsigned char *const output, const size_t output_size)
 {
-    if (in_size < 2 || (in[0] & 0x0F) != 8 || (in[1] & 0x20) != 0 ||
-        ((unsigned int)in[0] * 256u + in[1]) % 31u != 0)
+    if (input_size < 2 || (input[0] & 0x0F) != 8 || (input[1] & 0x20) != 0 ||
+        ((unsigned int)input[0] * 256u + input[1]) % 31u != 0)
     {
         return false;
     }
 
-    inflate_t s;
-    memset(&s, 0, sizeof(s));
+    inflate_t state;
+    memset(&state, 0, sizeof(state));
 
-    s.in = in + 2;
-    s.in_size = in_size - 2;
-    s.out = out;
-    s.out_size = out_size;
+    state.input = input + 2;
+    state.input_size = input_size - 2;
+    state.output = output;
+    state.output_size = output_size;
 
-    int last;
+    int is_last_block;
 
     do
     {
-        last = inflate_bits(&s, 1);
-        const int type = inflate_bits(&s, 2);
+        is_last_block = inflate_bits(&state, 1);
+        const int type = inflate_bits(&state, 2);
 
-        if (s.error)
+        if (state.error)
         {
             return false;
         }
@@ -479,60 +479,60 @@ static bool zlib_inflate(const unsigned char *const in, const size_t in_size,
         switch (type)
         {
         case 0:
-            inflate_stored(&s);
+            inflate_stored(&state);
             break;
 
         case 1:
-            inflate_fixed(&s);
+            inflate_fixed(&state);
             break;
 
         case 2:
-            inflate_dynamic(&s);
+            inflate_dynamic(&state);
             break;
 
         default:
-            s.error = true;
+            state.error = true;
             break;
         }
 
-        if (s.error)
+        if (state.error)
         {
             return false;
         }
     }
-    while (!last);
+    while (!is_last_block);
 
-    if (s.out_pos != out_size)
+    if (state.output_pos != output_size)
     {
         return false;
     }
 
     /* Damaged streams can still decode to the right length: check the
      * Adler-32 trailer when it is there (the leftover bits are padding). */
-    if (s.in_size - s.in_pos >= 4)
+    if (state.input_size - state.input_pos >= 4)
     {
-        const unsigned char *const trailer = s.in + s.in_pos;
+        const unsigned char *const trailer = state.input + state.input_pos;
         const unsigned int stored = ((unsigned int)trailer[0] << 24) | ((unsigned int)trailer[1] << 16) | ((unsigned int)trailer[2] << 8) | trailer[3];
-        unsigned int a = 1;
-        unsigned int b = 0;
-        size_t i = 0;
+        unsigned int low_sum = 1;
+        unsigned int high_sum = 0;
+        size_t index = 0;
 
-        while (i < out_size)
+        while (index < output_size)
         {
             /* 5552 bytes keep the sums below 2^32 between reductions. */
-            const size_t block_end = out_size - i > 5552 ? i + 5552 : out_size;
+            const size_t block_end = output_size - index > 5552 ? index + 5552 : output_size;
 
-            for (; i < block_end; ++i)
+            for (; index < block_end; ++index)
             {
-                a += out[i];
-                b += a;
+                low_sum += output[index];
+                high_sum += low_sum;
             }
 
-            a %= 65521u;
-            b %= 65521u;
+            low_sum %= 65521u;
+            high_sum %= 65521u;
         }
 
-        if (((b << 16) | a) != stored)
+        if (((high_sum << 16) | low_sum) != stored)
         {
             return false;
         }
@@ -553,77 +553,78 @@ typedef struct reader_s
     bool ok;
 } reader_t;
 
-static bool reader_need(reader_t *const r, const size_t count)
+static bool reader_need(reader_t *const reader, const size_t count)
 {
-    if (!r->ok || count > r->size || r->pos > r->size - count)
+    if (!reader->ok || count > reader->size || reader->pos > reader->size - count)
     {
-        r->ok = false;
+        reader->ok = false;
         return false;
     }
 
     return true;
 }
 
-static unsigned int read_u8(reader_t *const r)
+static unsigned int read_u8(reader_t *const reader)
 {
-    if (!reader_need(r, 1))
+    if (!reader_need(reader, 1))
     {
         return 0;
     }
 
-    return r->data[r->pos++];
+    return reader->data[reader->pos++];
 }
 
-static unsigned int read_u16(reader_t *const r)
+static unsigned int read_u16(reader_t *const reader)
 {
-    if (!reader_need(r, 2))
+    if (!reader_need(reader, 2))
     {
         return 0;
     }
 
-    const unsigned int value = r->data[r->pos] | ((unsigned int)r->data[r->pos + 1] << 8);
-    r->pos += 2;
+    const unsigned int value = reader->data[reader->pos] | ((unsigned int)reader->data[reader->pos + 1] << 8);
+    reader->pos += 2;
     return value;
 }
 
-static int read_s16(reader_t *const r)
+static int read_s16(reader_t *const reader)
 {
-    const unsigned int value = read_u16(r);
+    const unsigned int value = read_u16(reader);
     return value >= 0x8000u ? (int)value - 0x10000 : (int)value;
 }
 
-static unsigned int read_u32(reader_t *const r)
+static unsigned int read_u32(reader_t *const reader)
 {
-    if (!reader_need(r, 4))
+    if (!reader_need(reader, 4))
     {
         return 0;
     }
 
-    const unsigned int value = r->data[r->pos] | ((unsigned int)r->data[r->pos + 1] << 8) | ((unsigned int)r->data[r->pos + 2] << 16) | ((unsigned int)r->data[r->pos + 3] << 24);
-    r->pos += 4;
+    const unsigned char *const bytes = reader->data + reader->pos;
+    const unsigned int value = bytes[0] | ((unsigned int)bytes[1] << 8) | ((unsigned int)bytes[2] << 16) | ((unsigned int)bytes[3] << 24);
+    reader->pos += 4;
     return value;
 }
 
-static int read_s32(reader_t *const r)
+static int read_s32(reader_t *const reader)
 {
-    const unsigned int value = read_u32(r);
+    const unsigned int value = read_u32(reader);
     return value >= 0x80000000u ? (int)(value - 0x80000000u) - 0x7FFFFFFF - 1 : (int)value;
 }
 
-static void read_skip(reader_t *const r, const size_t count)
+static void read_skip(reader_t *const reader, const size_t count)
 {
-    if (reader_need(r, count))
+    if (reader_need(reader, count))
     {
-        r->pos += count;
+        reader->pos += count;
     }
 }
 
 /** @brief A WORD length followed by UTF-8 bytes; truncated to fit `out`. */
-static void read_string(reader_t *const r, char *const out, const size_t out_size)
+static void read_string(reader_t *const reader, char *const out, const size_t out_size)
 {
-    const size_t length = read_u16(r);
+    const size_t length = read_u16(reader);
 
-    if (!reader_need(r, length))
+    if (!reader_need(reader, length))
     {
         out[0] = '\0';
         return;
@@ -631,10 +632,10 @@ static void read_string(reader_t *const r, char *const out, const size_t out_siz
 
     const size_t kept = length < out_size - 1 ? length : out_size - 1;
 
-    memcpy(out, r->data + r->pos, kept);
+    memcpy(out, reader->data + reader->pos, kept);
 
     out[kept] = '\0';
-    r->pos += length;
+    reader->pos += length;
 }
 
 /* ======================================================================== */
@@ -708,9 +709,9 @@ static bool set_palette_size(plib_aseprite_t *const ase, const int count)
         return false;
     }
 
-    for (int i = ase->palette_count; i < count; ++i)
+    for (int index = ase->palette_count; index < count; ++index)
     {
-        resized[i] = (Color){ 0, 0, 0, 255 };
+        resized[index] = (Color){ 0, 0, 0, 255 };
     }
 
     ase->palette = resized;
@@ -718,32 +719,32 @@ static bool set_palette_size(plib_aseprite_t *const ase, const int count)
     return true;
 }
 
-static void parse_old_palette(loader_t *const l, reader_t *const r, const bool six_bit)
+static void parse_old_palette(loader_t *const loader, reader_t *const reader, const bool six_bit)
 {
-    const int packets = (int)read_u16(r);
+    const int packets = (int)read_u16(reader);
     int index = 0;
 
-    for (int packet = 0; packet < packets && r->ok; ++packet)
+    for (int packet = 0; packet < packets && reader->ok; ++packet)
     {
-        index += (int)read_u8(r);
-        int count = (int)read_u8(r);
+        index += (int)read_u8(reader);
+        int count = (int)read_u8(reader);
 
         if (count == 0)
         {
             count = 256;
         }
 
-        if (!set_palette_size(l->ase, index + count))
+        if (!set_palette_size(loader->ase, index + count))
         {
-            l->error = "out of memory";
+            loader->error = "out of memory";
             return;
         }
 
-        for (int i = 0; i < count && r->ok; ++i, ++index)
+        for (int entry = 0; entry < count && reader->ok; ++entry, ++index)
         {
-            unsigned int red = read_u8(r);
-            unsigned int green = read_u8(r);
-            unsigned int blue = read_u8(r);
+            unsigned int red = read_u8(reader);
+            unsigned int green = read_u8(reader);
+            unsigned int blue = read_u8(reader);
 
             if (six_bit)
             {
@@ -752,90 +753,90 @@ static void parse_old_palette(loader_t *const l, reader_t *const r, const bool s
                 blue = (blue << 2) | (blue >> 4);
             }
 
-            l->ase->palette[index] = (Color){ (unsigned char)red, (unsigned char)green, (unsigned char)blue, 255 };
+            loader->ase->palette[index] = (Color){ (unsigned char)red, (unsigned char)green, (unsigned char)blue, 255 };
         }
     }
 }
 
-static void parse_palette(loader_t *const l, reader_t *const r)
+static void parse_palette(loader_t *const loader, reader_t *const reader)
 {
-    const int size = (int)read_u32(r);
-    const int first = (int)read_u32(r);
-    const int last = (int)read_u32(r);
+    const int size = (int)read_u32(reader);
+    const int first = (int)read_u32(reader);
+    const int last = (int)read_u32(reader);
 
-    read_skip(r, 8);
+    read_skip(reader, 8);
 
-    if (!r->ok || size < 0 || size > 65536 || first < 0 || last < first || last >= size)
+    if (!reader->ok || size < 0 || size > 65536 || first < 0 || last < first || last >= size)
     {
-        if (r->ok)
+        if (reader->ok)
         {
-            l->error = "bad palette chunk";
+            loader->error = "bad palette chunk";
         }
 
         return;
     }
 
-    if (!set_palette_size(l->ase, size))
+    if (!set_palette_size(loader->ase, size))
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
-    for (int index = first; index <= last && r->ok; ++index)
+    for (int index = first; index <= last && reader->ok; ++index)
     {
-        const unsigned int flags = read_u16(r);
-        const unsigned char red = (unsigned char)read_u8(r);
-        const unsigned char green = (unsigned char)read_u8(r);
-        const unsigned char blue = (unsigned char)read_u8(r);
-        const unsigned char alpha = (unsigned char)read_u8(r);
+        const unsigned int flags = read_u16(reader);
+        const unsigned char red = (unsigned char)read_u8(reader);
+        const unsigned char green = (unsigned char)read_u8(reader);
+        const unsigned char blue = (unsigned char)read_u8(reader);
+        const unsigned char alpha = (unsigned char)read_u8(reader);
 
         if (flags & 1u)
         {
-            read_skip(r, read_u16(r));
+            read_skip(reader, read_u16(reader));
         }
 
-        l->ase->palette[index] = (Color){ red, green, blue, alpha };
+        loader->ase->palette[index] = (Color){ red, green, blue, alpha };
     }
 }
 
-static void parse_layer(loader_t *const l, reader_t *const r)
+static void parse_layer(loader_t *const loader, reader_t *const reader)
 {
-    plib_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = loader->ase;
 
-    if (!grow((void **)&ase->layers, &l->layer_capacity, ase->layer_count + 1, sizeof(plib_aseprite_layer_t)))
+    if (!grow((void **)&ase->layers, &loader->layer_capacity, ase->layer_count + 1, sizeof(plib_aseprite_layer_t)))
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
     plib_aseprite_layer_t *const layer = &ase->layers[ase->layer_count];
-    const unsigned int flags = read_u16(r);
-    const unsigned int type = read_u16(r);
-    const int child_level = (int)read_u16(r);
+    const unsigned int flags = read_u16(reader);
+    const unsigned int type = read_u16(reader);
+    const int child_level = (int)read_u16(reader);
 
-    read_skip(r, 4); /* default width / height, ignored */
+    read_skip(reader, 4); /* default width / height, ignored */
 
-    layer->blend_mode = (int)read_u16(r);
-    const unsigned int opacity = read_u8(r);
+    layer->blend_mode = (int)read_u16(reader);
+    const unsigned int opacity = read_u8(reader);
 
-    read_skip(r, 3);
-    read_string(r, layer->name, sizeof(layer->name));
+    read_skip(reader, 3);
+    read_string(reader, layer->name, sizeof(layer->name));
 
     layer->tileset = -1;
 
     if (type == PLIB_ASEPRITE_LAYER_TILEMAP)
     {
-        layer->tileset = (int)read_u32(r);
+        layer->tileset = (int)read_u32(reader);
     }
 
-    if (!r->ok)
+    if (!reader->ok)
     {
         return;
     }
 
     layer->type = type <= 2 ? (plib_aseprite_layer_type_t)type : PLIB_ASEPRITE_LAYER_IMAGE;
     layer->child_level = child_level;
-    layer->opacity = l->layer_opacity_valid ? (int)opacity : 255;
+    layer->opacity = loader->layer_opacity_valid ? (int)opacity : 255;
     layer->visible = (flags & LAYER_FLAG_VISIBLE) != 0;
     layer->background = (flags & LAYER_FLAG_BACKGROUND) != 0;
     layer->reference = (flags & LAYER_FLAG_REFERENCE) != 0;
@@ -843,38 +844,38 @@ static void parse_layer(loader_t *const l, reader_t *const r)
 
     if (child_level > 0 && child_level < ASE_MAX_LEVELS)
     {
-        layer->parent = l->last_at_level[child_level - 1];
+        layer->parent = loader->last_at_level[child_level - 1];
     }
 
     if (child_level < ASE_MAX_LEVELS)
     {
-        l->last_at_level[child_level] = ase->layer_count;
+        loader->last_at_level[child_level] = ase->layer_count;
     }
 
     ase->layer_count += 1;
 }
 
-static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_end,
+static void parse_cel(loader_t *const loader, reader_t *const reader, const size_t chunk_end,
                       const int frame)
 {
-    plib_aseprite_t *const ase = l->ase;
-    const int layer = (int)read_u16(r);
-    const int x = read_s16(r);
-    const int y = read_s16(r);
-    const int opacity = (int)read_u8(r);
-    const unsigned int type = read_u16(r);
-    const int z_index = read_s16(r);
+    plib_aseprite_t *const ase = loader->ase;
+    const int layer = (int)read_u16(reader);
+    const int x = read_s16(reader);
+    const int y = read_s16(reader);
+    const int opacity = (int)read_u8(reader);
+    const unsigned int type = read_u16(reader);
+    const int z_index = read_s16(reader);
 
-    read_skip(r, 5);
+    read_skip(reader, 5);
 
-    if (!r->ok)
+    if (!reader->ok)
     {
         return;
     }
 
     if (layer >= ase->layer_count)
     {
-        l->error = "cel references a missing layer";
+        loader->error = "cel references a missing layer";
         return;
     }
 
@@ -883,24 +884,24 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
         return; /* unknown cel type: ignore, as Aseprite would */
     }
 
-    const int old_capacity = l->cel_capacity;
+    const int old_capacity = loader->cel_capacity;
 
-    if (!grow((void **)&ase->cels, &l->cel_capacity, ase->cel_count + 1, sizeof(plib_aseprite_cel_t)))
+    if (!grow((void **)&ase->cels, &loader->cel_capacity, ase->cel_count + 1, sizeof(plib_aseprite_cel_t)))
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
     int info_capacity = old_capacity;
 
-    if (!grow((void **)&l->cel_info, &info_capacity, l->cel_capacity, sizeof(cel_load_t)))
+    if (!grow((void **)&loader->cel_info, &info_capacity, loader->cel_capacity, sizeof(cel_load_t)))
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
     plib_aseprite_cel_t *const cel = &ase->cels[ase->cel_count];
-    cel_load_t *const info = &l->cel_info[ase->cel_count];
+    cel_load_t *const info = &loader->cel_info[ase->cel_count];
 
     memset(cel, 0, sizeof(*cel));
     memset(info, 0, sizeof(*info));
@@ -915,9 +916,9 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
     if (type == CEL_LINKED)
     {
         cel->linked = true;
-        info->linked_frame = (int)read_u16(r);
+        info->linked_frame = (int)read_u16(reader);
 
-        if (r->ok)
+        if (reader->ok)
         {
             ase->cel_count += 1;
         }
@@ -925,23 +926,23 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
         return;
     }
 
-    const int width = (int)read_u16(r);
-    const int height = (int)read_u16(r);
-    int bytes_per_pixel = l->bytes_per_pixel;
+    const int width = (int)read_u16(reader);
+    const int height = (int)read_u16(reader);
+    int bytes_per_pixel = loader->bytes_per_pixel;
 
     if (type == CEL_TILEMAP)
     {
-        const unsigned int bits_per_tile = read_u16(r);
-        info->tile_id_mask = read_u32(r);
-        info->x_flip_mask = read_u32(r);
-        info->y_flip_mask = read_u32(r);
-        info->diagonal_flip_mask = read_u32(r);
+        const unsigned int bits_per_tile = read_u16(reader);
+        info->tile_id_mask = read_u32(reader);
+        info->x_flip_mask = read_u32(reader);
+        info->y_flip_mask = read_u32(reader);
+        info->diagonal_flip_mask = read_u32(reader);
 
-        read_skip(r, 10);
+        read_skip(reader, 10);
 
         if (bits_per_tile != 32)
         {
-            l->error = "unsupported tilemap bits per tile";
+            loader->error = "unsupported tilemap bits per tile";
             return;
         }
 
@@ -949,7 +950,7 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
         bytes_per_pixel = 4;
     }
 
-    if (!r->ok)
+    if (!reader->ok)
     {
         return;
     }
@@ -964,11 +965,11 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
 
     if (bytes == NULL)
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
-    const size_t available = chunk_end > r->pos ? chunk_end - r->pos : 0;
+    const size_t available = chunk_end > reader->pos ? chunk_end - reader->pos : 0;
     bool decoded;
 
     if (type == CEL_RAW)
@@ -977,19 +978,19 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
 
         if (decoded)
         {
-            memcpy(bytes, r->data + r->pos, byte_count);
+            memcpy(bytes, reader->data + reader->pos, byte_count);
         }
     }
     else
     {
-        decoded = zlib_inflate(r->data + r->pos, available, bytes, byte_count);
+        decoded = zlib_inflate(reader->data + reader->pos, available, bytes, byte_count);
     }
 
     if (!decoded)
     {
         free(bytes);
 
-        l->error = "corrupt cel image data";
+        loader->error = "corrupt cel image data";
         return;
     }
 
@@ -999,14 +1000,14 @@ static void parse_cel(loader_t *const l, reader_t *const r, const size_t chunk_e
     ase->cel_count += 1;
 }
 
-static void parse_tags(loader_t *const l, reader_t *const r)
+static void parse_tags(loader_t *const loader, reader_t *const reader)
 {
-    plib_aseprite_t *const ase = l->ase;
-    const int count = (int)read_u16(r);
+    plib_aseprite_t *const ase = loader->ase;
+    const int count = (int)read_u16(reader);
 
-    read_skip(r, 8);
+    read_skip(reader, 8);
 
-    if (!r->ok || count == 0)
+    if (!reader->ok || count == 0)
     {
         return;
     }
@@ -1015,43 +1016,43 @@ static void parse_tags(loader_t *const l, reader_t *const r)
 
     if (tags == NULL)
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
     ase->tags = tags;
 
-    for (int i = 0; i < count && r->ok; ++i)
+    for (int tag_index = 0; tag_index < count && reader->ok; ++tag_index)
     {
         plib_aseprite_tag_t *const tag = &ase->tags[ase->tag_count];
 
         memset(tag, 0, sizeof(*tag));
 
-        tag->from = (int)read_u16(r);
-        tag->to = (int)read_u16(r);
-        const unsigned int direction = read_u8(r);
-        tag->repeat = (int)read_u16(r);
+        tag->from = (int)read_u16(reader);
+        tag->to = (int)read_u16(reader);
+        const unsigned int direction = read_u8(reader);
+        tag->repeat = (int)read_u16(reader);
 
-        read_skip(r, 6);
+        read_skip(reader, 6);
 
-        tag->color.r = (unsigned char)read_u8(r);
-        tag->color.g = (unsigned char)read_u8(r);
-        tag->color.b = (unsigned char)read_u8(r);
+        tag->color.r = (unsigned char)read_u8(reader);
+        tag->color.g = (unsigned char)read_u8(reader);
+        tag->color.b = (unsigned char)read_u8(reader);
         tag->color.a = 255;
 
-        read_skip(r, 1);
-        read_string(r, tag->name, sizeof(tag->name));
+        read_skip(reader, 1);
+        read_string(reader, tag->name, sizeof(tag->name));
 
         tag->direction = direction <= 3 ? (plib_aseprite_direction_t)direction : PLIB_ASEPRITE_FORWARD;
 
-        if (!r->ok)
+        if (!reader->ok)
         {
             break;
         }
 
         if (tag->from > tag->to || tag->to >= ase->frame_count)
         {
-            l->error = "tag frame range out of bounds";
+            loader->error = "tag frame range out of bounds";
             return;
         }
 
@@ -1059,18 +1060,18 @@ static void parse_tags(loader_t *const l, reader_t *const r)
     }
 }
 
-static void parse_slice(loader_t *const l, reader_t *const r)
+static void parse_slice(loader_t *const loader, reader_t *const reader)
 {
-    plib_aseprite_t *const ase = l->ase;
-    const int key_count = (int)read_u32(r);
-    const unsigned int flags = read_u32(r);
+    plib_aseprite_t *const ase = loader->ase;
+    const int key_count = (int)read_u32(reader);
+    const unsigned int flags = read_u32(reader);
 
-    read_skip(r, 4);
+    read_skip(reader, 4);
     plib_aseprite_slice_t slice;
     memset(&slice, 0, sizeof(slice));
-    read_string(r, slice.name, sizeof(slice.name));
+    read_string(reader, slice.name, sizeof(slice.name));
 
-    if (!r->ok || key_count <= 0 || key_count > 65536)
+    if (!reader->ok || key_count <= 0 || key_count > 65536)
     {
         return;
     }
@@ -1089,76 +1090,76 @@ static void parse_slice(loader_t *const l, reader_t *const r)
             ase->slices = slices;
         }
 
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
     ase->slices = slices;
 
-    for (int i = 0; i < key_count && r->ok; ++i)
+    for (int key_index = 0; key_index < key_count && reader->ok; ++key_index)
     {
-        plib_aseprite_slice_key_t *const key = &slice.keys[i];
-        key->frame = (int)read_u32(r);
-        key->bounds.x = (float)read_s32(r);
-        key->bounds.y = (float)read_s32(r);
-        key->bounds.width = (float)read_u32(r);
-        key->bounds.height = (float)read_u32(r);
+        plib_aseprite_slice_key_t *const key = &slice.keys[key_index];
+        key->frame = (int)read_u32(reader);
+        key->bounds.x = (float)read_s32(reader);
+        key->bounds.y = (float)read_s32(reader);
+        key->bounds.width = (float)read_u32(reader);
+        key->bounds.height = (float)read_u32(reader);
 
         if (slice.has_center)
         {
-            key->center.x = (float)read_s32(r);
-            key->center.y = (float)read_s32(r);
-            key->center.width = (float)read_u32(r);
-            key->center.height = (float)read_u32(r);
+            key->center.x = (float)read_s32(reader);
+            key->center.y = (float)read_s32(reader);
+            key->center.width = (float)read_u32(reader);
+            key->center.height = (float)read_u32(reader);
         }
 
         if (slice.has_pivot)
         {
-            key->pivot.x = (float)read_s32(r);
-            key->pivot.y = (float)read_s32(r);
+            key->pivot.x = (float)read_s32(reader);
+            key->pivot.y = (float)read_s32(reader);
         }
 
-        slice.key_count = i + 1;
+        slice.key_count = key_index + 1;
     }
 
     ase->slices[ase->slice_count++] = slice;
 }
 
-static void parse_tileset(loader_t *const l, reader_t *const r, const size_t chunk_end)
+static void parse_tileset(loader_t *const loader, reader_t *const reader, const size_t chunk_end)
 {
-    plib_aseprite_t *const ase = l->ase;
-    const int id = (int)read_u32(r);
-    const unsigned int flags = read_u32(r);
-    const int tile_count = (int)read_u32(r);
-    const int tile_width = (int)read_u16(r);
-    const int tile_height = (int)read_u16(r);
+    plib_aseprite_t *const ase = loader->ase;
+    const int tileset_id = (int)read_u32(reader);
+    const unsigned int flags = read_u32(reader);
+    const int tile_count = (int)read_u32(reader);
+    const int tile_width = (int)read_u16(reader);
+    const int tile_height = (int)read_u16(reader);
 
-    read_skip(r, 2 + 14);
+    read_skip(reader, 2 + 14);
     char name[PLIB_ASEPRITE_NAME_MAX];
-    read_string(r, name, sizeof(name));
+    read_string(reader, name, sizeof(name));
 
-    if (!r->ok || id < 0 || id > 4096)
+    if (!reader->ok || tileset_id < 0 || tileset_id > 4096)
     {
         return;
     }
 
     if (flags & 1u)
     {
-        read_skip(r, 8); /* external tileset: not supported, tiles stay empty */
+        read_skip(reader, 8); /* external tileset: not supported, tiles stay empty */
     }
 
-    if (!grow((void **)&ase->tilesets, &l->tileset_capacity, id + 1, sizeof(plib_aseprite_tileset_t)))
+    if (!grow((void **)&ase->tilesets, &loader->tileset_capacity, tileset_id + 1, sizeof(plib_aseprite_tileset_t)))
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
-    if (id >= ase->tileset_count)
+    if (tileset_id >= ase->tileset_count)
     {
-        ase->tileset_count = id + 1;
+        ase->tileset_count = tileset_id + 1;
     }
 
-    plib_aseprite_tileset_t *const tileset = &ase->tilesets[id];
+    plib_aseprite_tileset_t *const tileset = &ase->tilesets[tileset_id];
 
     free(tileset->pixels);
     memset(tileset, 0, sizeof(*tileset));
@@ -1173,77 +1174,77 @@ static void parse_tileset(loader_t *const l, reader_t *const r, const size_t chu
         return;
     }
 
-    const size_t compressed = read_u32(r);
+    const size_t compressed = read_u32(reader);
 
-    if (!r->ok || compressed > chunk_end - r->pos)
+    if (!reader->ok || compressed > chunk_end - reader->pos)
     {
-        l->error = "bad tileset chunk";
+        loader->error = "bad tileset chunk";
         return;
     }
 
-    const size_t byte_count = (size_t)tile_width * (size_t)tile_height * (size_t)tile_count * (size_t)l->bytes_per_pixel;
+    const size_t byte_count = (size_t)tile_width * (size_t)tile_height * (size_t)tile_count * (size_t)loader->bytes_per_pixel;
     tileset->pixels = (unsigned char *)malloc(byte_count);
 
     if (tileset->pixels == NULL)
     {
-        l->error = "out of memory";
+        loader->error = "out of memory";
         return;
     }
 
-    if (!zlib_inflate(r->data + r->pos, compressed, tileset->pixels, byte_count))
+    if (!zlib_inflate(reader->data + reader->pos, compressed, tileset->pixels, byte_count))
     {
-        l->error = "corrupt tileset image data";
+        loader->error = "corrupt tileset image data";
         return;
     }
 
-    r->pos += compressed;
+    reader->pos += compressed;
 }
 
 /** @brief Raw pixels of the file's color depth -> RGBA8. */
-static unsigned char *to_rgba(const plib_aseprite_t *const ase, const unsigned char *const src,
+static unsigned char *to_rgba(const plib_aseprite_t *const ase, const unsigned char *const source,
                               const size_t pixel_count, const bool keep_index_opaque)
 {
-    unsigned char *const dst = (unsigned char *)malloc(pixel_count * 4);
+    unsigned char *const rgba = (unsigned char *)malloc(pixel_count * 4);
 
-    if (dst == NULL)
+    if (rgba == NULL)
     {
         return NULL;
     }
 
     if (ase->color_depth == 32)
     {
-        memcpy(dst, src, pixel_count * 4);
-        return dst;
+        memcpy(rgba, source, pixel_count * 4);
+        return rgba;
     }
 
-    for (size_t i = 0; i < pixel_count; ++i)
+    for (size_t pixel_index = 0; pixel_index < pixel_count; ++pixel_index)
     {
-        unsigned char *const out = dst + i * 4;
+        unsigned char *const rgba_pixel = rgba + pixel_index * 4;
 
         if (ase->color_depth == 16)
         {
-            out[0] = out[1] = out[2] = src[i * 2];
-            out[3] = src[i * 2 + 1];
+            rgba_pixel[0] = rgba_pixel[1] = rgba_pixel[2] = source[pixel_index * 2];
+            rgba_pixel[3] = source[pixel_index * 2 + 1];
             continue;
         }
 
-        const int index = src[i];
+        const int index = source[pixel_index];
 
         if ((index == ase->transparent_index && !keep_index_opaque) ||
             index >= ase->palette_count)
         {
-            out[0] = out[1] = out[2] = out[3] = 0;
+            rgba_pixel[0] = rgba_pixel[1] = rgba_pixel[2] = rgba_pixel[3] = 0;
             continue;
         }
 
         const Color color = ase->palette[index];
-        out[0] = color.r;
-        out[1] = color.g;
-        out[2] = color.b;
-        out[3] = color.a;
+        rgba_pixel[0] = color.r;
+        rgba_pixel[1] = color.g;
+        rgba_pixel[2] = color.b;
+        rgba_pixel[3] = color.a;
     }
 
-    return dst;
+    return rgba;
 }
 
 /** @brief Expands a tilemap cel (tile entries) into an RGBA image. */
@@ -1260,28 +1261,28 @@ static unsigned char *tilemap_to_rgba(const plib_aseprite_t *const ase,
     }
 
     const plib_aseprite_tileset_t *const tileset = &ase->tilesets[layer->tileset];
-    const int tw = tileset->tile_width;
-    const int th = tileset->tile_height;
+    const int tile_width = tileset->tile_width;
+    const int tile_height = tileset->tile_height;
 
-    if (tw <= 0 || th <= 0)
+    if (tile_width <= 0 || tile_height <= 0)
     {
         return NULL;
     }
 
-    const int width = cel->width * tw;
-    const int height = cel->height * th;
-    unsigned char *const dst = (unsigned char *)calloc((size_t)width * (size_t)height, 4);
+    const int width = cel->width * tile_width;
+    const int height = cel->height * tile_height;
+    unsigned char *const rgba = (unsigned char *)calloc((size_t)width * (size_t)height, 4);
 
-    if (dst == NULL || tileset->pixels == NULL)
+    if (rgba == NULL || tileset->pixels == NULL)
     {
-        return dst;
+        return rgba;
     }
 
-    for (int ty = 0; ty < cel->height; ++ty)
+    for (int tile_y = 0; tile_y < cel->height; ++tile_y)
     {
-        for (int tx = 0; tx < cel->width; ++tx)
+        for (int tile_x = 0; tile_x < cel->width; ++tile_x)
         {
-            const unsigned char *const entry = cel->pixels + ((size_t)ty * cel->width + tx) * 4;
+            const unsigned char *const entry = cel->pixels + ((size_t)tile_y * cel->width + tile_x) * 4;
             const unsigned int value = entry[0] | ((unsigned int)entry[1] << 8) | ((unsigned int)entry[2] << 16) | ((unsigned int)entry[3] << 24);
             const int tile = (int)(value & info->tile_id_mask);
 
@@ -1292,26 +1293,26 @@ static unsigned char *tilemap_to_rgba(const plib_aseprite_t *const ase,
 
             const bool flip_x = (value & info->x_flip_mask) != 0;
             const bool flip_y = (value & info->y_flip_mask) != 0;
-            const bool flip_d = (value & info->diagonal_flip_mask) != 0 && tw == th;
+            const bool flip_diagonal = (value & info->diagonal_flip_mask) != 0 && tile_width == tile_height;
 
-            for (int py = 0; py < th; ++py)
+            for (int pixel_y = 0; pixel_y < tile_height; ++pixel_y)
             {
-                for (int px = 0; px < tw; ++px)
+                for (int pixel_x = 0; pixel_x < tile_width; ++pixel_x)
                 {
-                    int sx = flip_x ? tw - 1 - px : px;
-                    int sy = flip_y ? th - 1 - py : py;
+                    int source_x = flip_x ? tile_width - 1 - pixel_x : pixel_x;
+                    int source_y = flip_y ? tile_height - 1 - pixel_y : pixel_y;
 
-                    if (flip_d)
+                    if (flip_diagonal)
                     {
-                        const int swap = sx;
-                        sx = sy;
-                        sy = swap;
+                        const int swap = source_x;
+                        source_x = source_y;
+                        source_y = swap;
                     }
 
-                    const unsigned char *const src = tileset->pixels + (((size_t)tile * th + sy) * tw + sx) * 4;
-                    unsigned char *const out = dst + (((size_t)ty * th + py) * width + (size_t)tx * tw + px) * 4;
+                    const unsigned char *const source_pixel = tileset->pixels + (((size_t)tile * tile_height + source_y) * tile_width + source_x) * 4;
+                    unsigned char *const rgba_pixel = rgba + (((size_t)tile_y * tile_height + pixel_y) * width + (size_t)tile_x * tile_width + pixel_x) * 4;
 
-                    memcpy(out, src, 4);
+                    memcpy(rgba_pixel, source_pixel, 4);
                 }
             }
         }
@@ -1319,43 +1320,43 @@ static unsigned char *tilemap_to_rgba(const plib_aseprite_t *const ase,
 
     *out_width = width;
     *out_height = height;
-    return dst;
+    return rgba;
 }
 
-static int compare_cels(const void *const a, const void *const b)
+static int compare_cels(const void *const left, const void *const right)
 {
-    const plib_aseprite_cel_t *const ca = (const plib_aseprite_cel_t *)a;
-    const plib_aseprite_cel_t *const cb = (const plib_aseprite_cel_t *)b;
+    const plib_aseprite_cel_t *const left_cel = (const plib_aseprite_cel_t *)left;
+    const plib_aseprite_cel_t *const right_cel = (const plib_aseprite_cel_t *)right;
 
-    if (ca->frame != cb->frame)
+    if (left_cel->frame != right_cel->frame)
     {
-        return ca->frame < cb->frame ? -1 : 1;
+        return left_cel->frame < right_cel->frame ? -1 : 1;
     }
 
-    const int order_a = ca->layer + ca->z_index;
-    const int order_b = cb->layer + cb->z_index;
+    const int left_order = left_cel->layer + left_cel->z_index;
+    const int right_order = right_cel->layer + right_cel->z_index;
 
-    if (order_a != order_b)
+    if (left_order != right_order)
     {
-        return order_a < order_b ? -1 : 1;
+        return left_order < right_order ? -1 : 1;
     }
 
-    if (ca->z_index != cb->z_index)
+    if (left_cel->z_index != right_cel->z_index)
     {
-        return ca->z_index < cb->z_index ? -1 : 1;
+        return left_cel->z_index < right_cel->z_index ? -1 : 1;
     }
 
-    return ca->layer < cb->layer ? -1 : (ca->layer > cb->layer ? 1 : 0);
+    return left_cel->layer < right_cel->layer ? -1 : (left_cel->layer > right_cel->layer ? 1 : 0);
 }
 
 /** @brief Second pass: everything to RGBA, links resolved, cels in draw order. */
-static bool finish_load(loader_t *const l)
+static bool finish_load(loader_t *const loader)
 {
-    plib_aseprite_t *const ase = l->ase;
+    plib_aseprite_t *const ase = loader->ase;
 
-    for (int i = 0; i < ase->tileset_count; ++i)
+    for (int tileset_index = 0; tileset_index < ase->tileset_count; ++tileset_index)
     {
-        plib_aseprite_tileset_t *const tileset = &ase->tilesets[i];
+        plib_aseprite_tileset_t *const tileset = &ase->tilesets[tileset_index];
 
         if (tileset->pixels == NULL)
         {
@@ -1375,9 +1376,9 @@ static bool finish_load(loader_t *const l)
         tileset->pixels = rgba;
     }
 
-    for (int i = 0; i < ase->cel_count; ++i)
+    for (int cel_index = 0; cel_index < ase->cel_count; ++cel_index)
     {
-        plib_aseprite_cel_t *const cel = &ase->cels[i];
+        plib_aseprite_cel_t *const cel = &ase->cels[cel_index];
 
         if (cel->linked || cel->pixels == NULL)
         {
@@ -1386,11 +1387,11 @@ static bool finish_load(loader_t *const l)
 
         unsigned char *rgba;
 
-        if (l->cel_info[i].tilemap)
+        if (loader->cel_info[cel_index].tilemap)
         {
             int width = 0;
             int height = 0;
-            rgba = tilemap_to_rgba(ase, cel, &l->cel_info[i], &width, &height);
+            rgba = tilemap_to_rgba(ase, cel, &loader->cel_info[cel_index], &width, &height);
             cel->width = width;
             cel->height = height;
 
@@ -1420,21 +1421,21 @@ static bool finish_load(loader_t *const l)
         cel->pixels = rgba;
     }
 
-    for (int i = 0; i < ase->cel_count; ++i)
+    for (int cel_index = 0; cel_index < ase->cel_count; ++cel_index)
     {
-        plib_aseprite_cel_t *const cel = &ase->cels[i];
+        plib_aseprite_cel_t *const cel = &ase->cels[cel_index];
 
         if (!cel->linked)
         {
             continue;
         }
 
-        for (int j = 0; j < ase->cel_count; ++j)
+        for (int source_index = 0; source_index < ase->cel_count; ++source_index)
         {
-            const plib_aseprite_cel_t *const source = &ase->cels[j];
+            const plib_aseprite_cel_t *const source = &ase->cels[source_index];
 
             if (!source->linked && source->layer == cel->layer &&
-                source->frame == l->cel_info[i].linked_frame)
+                source->frame == loader->cel_info[cel_index].linked_frame)
             {
                 cel->x = source->x;
                 cel->y = source->y;
@@ -1449,13 +1450,13 @@ static bool finish_load(loader_t *const l)
 
     qsort(ase->cels, (size_t)ase->cel_count, sizeof(plib_aseprite_cel_t), compare_cels);
 
-    for (int i = 0; i < ase->cel_count; ++i)
+    for (int cel_index = 0; cel_index < ase->cel_count; ++cel_index)
     {
-        plib_aseprite_frame_t *const frame = &ase->frames[ase->cels[i].frame];
+        plib_aseprite_frame_t *const frame = &ase->frames[ase->cels[cel_index].frame];
 
         if (frame->cel_count == 0)
         {
-            frame->first_cel = i;
+            frame->first_cel = cel_index;
         }
 
         frame->cel_count += 1;
@@ -1467,89 +1468,89 @@ static bool finish_load(loader_t *const l)
 bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *const data, const size_t size)
 {
     memset(ase, 0, sizeof(*ase));
-    loader_t l;
-    memset(&l, 0, sizeof(l));
+    loader_t loader;
+    memset(&loader, 0, sizeof(loader));
 
-    l.ase = ase;
+    loader.ase = ase;
 
-    for (int i = 0; i < ASE_MAX_LEVELS; ++i)
+    for (int level = 0; level < ASE_MAX_LEVELS; ++level)
     {
-        l.last_at_level[i] = -1;
+        loader.last_at_level[level] = -1;
     }
 
-    reader_t r;
-    r.data = (const unsigned char *)data;
-    r.size = size;
-    r.pos = 0;
-    r.ok = data != NULL;
+    reader_t reader;
+    reader.data = (const unsigned char *)data;
+    reader.size = size;
+    reader.pos = 0;
+    reader.ok = data != NULL;
 
-    read_u32(&r); /* file size; trust the buffer instead */
+    read_u32(&reader); /* file size; trust the buffer instead */
 
-    const unsigned int magic = read_u16(&r);
-    const int frame_count = (int)read_u16(&r);
-    ase->width = (int)read_u16(&r);
-    ase->height = (int)read_u16(&r);
-    ase->color_depth = (int)read_u16(&r);
-    const unsigned int flags = read_u32(&r);
-    const int default_speed = (int)read_u16(&r);
+    const unsigned int magic = read_u16(&reader);
+    const int frame_count = (int)read_u16(&reader);
+    ase->width = (int)read_u16(&reader);
+    ase->height = (int)read_u16(&reader);
+    ase->color_depth = (int)read_u16(&reader);
+    const unsigned int flags = read_u32(&reader);
+    const int default_speed = (int)read_u16(&reader);
 
-    read_skip(&r, 8);
+    read_skip(&reader, 8);
 
-    ase->transparent_index = (int)read_u8(&r);
+    ase->transparent_index = (int)read_u8(&reader);
 
-    read_skip(&r, 3);
+    read_skip(&reader, 3);
 
-    const int color_count = (int)read_u16(&r);
+    const int color_count = (int)read_u16(&reader);
     (void)color_count;
 
-    if (!r.ok || size < ASE_HEADER_SIZE)
+    if (!reader.ok || size < ASE_HEADER_SIZE)
     {
-        l.error = "file too small";
+        loader.error = "file too small";
     }
     else if (magic != ASE_HEADER_MAGIC)
     {
-        l.error = "not an Aseprite file";
+        loader.error = "not an Aseprite file";
     }
     else if (ase->color_depth != 32 && ase->color_depth != 16 && ase->color_depth != 8)
     {
-        l.error = "unsupported color depth";
+        loader.error = "unsupported color depth";
     }
     else if (frame_count <= 0 || ase->width <= 0 || ase->height <= 0)
     {
-        l.error = "empty sprite";
+        loader.error = "empty sprite";
     }
 
-    if (l.error == NULL)
+    if (loader.error == NULL)
     {
-        l.bytes_per_pixel = ase->color_depth / 8;
-        l.layer_opacity_valid = (flags & 1u) != 0;
+        loader.bytes_per_pixel = ase->color_depth / 8;
+        loader.layer_opacity_valid = (flags & 1u) != 0;
         ase->frames = (plib_aseprite_frame_t *)calloc((size_t)frame_count, sizeof(plib_aseprite_frame_t));
 
         if (ase->frames == NULL)
         {
-            l.error = "out of memory";
+            loader.error = "out of memory";
         }
 
         ase->frame_count = frame_count;
-        r.pos = ASE_HEADER_SIZE;
+        reader.pos = ASE_HEADER_SIZE;
     }
 
-    for (int frame = 0; frame < ase->frame_count && l.error == NULL; ++frame)
+    for (int frame = 0; frame < ase->frame_count && loader.error == NULL; ++frame)
     {
-        const size_t frame_start = r.pos;
-        const size_t frame_size = read_u32(&r);
-        const unsigned int frame_magic = read_u16(&r);
-        const unsigned int old_chunks = read_u16(&r);
-        const int duration = (int)read_u16(&r);
+        const size_t frame_start = reader.pos;
+        const size_t frame_size = read_u32(&reader);
+        const unsigned int frame_magic = read_u16(&reader);
+        const unsigned int old_chunks = read_u16(&reader);
+        const int duration = (int)read_u16(&reader);
 
-        read_skip(&r, 2);
+        read_skip(&reader, 2);
 
-        const unsigned int new_chunks = read_u32(&r);
+        const unsigned int new_chunks = read_u32(&reader);
 
-        if (!r.ok || frame_magic != ASE_FRAME_MAGIC || frame_size < 16 ||
+        if (!reader.ok || frame_magic != ASE_FRAME_MAGIC || frame_size < 16 ||
             frame_size > size - frame_start)
         {
-            l.error = "corrupt frame header";
+            loader.error = "corrupt frame header";
             break;
         }
 
@@ -1563,81 +1564,81 @@ bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *cons
 
         const unsigned int chunk_count = new_chunks != 0 ? new_chunks : (old_chunks == 0xFFFFu ? 0 : old_chunks);
 
-        for (unsigned int c = 0; c < chunk_count && l.error == NULL; ++c)
+        for (unsigned int chunk_index = 0; chunk_index < chunk_count && loader.error == NULL; ++chunk_index)
         {
-            const size_t chunk_start = r.pos;
-            const size_t chunk_size = read_u32(&r);
-            const unsigned int chunk_type = read_u16(&r);
+            const size_t chunk_start = reader.pos;
+            const size_t chunk_size = read_u32(&reader);
+            const unsigned int chunk_type = read_u16(&reader);
 
-            if (!r.ok || chunk_size < 6 || chunk_size > frame_end - chunk_start)
+            if (!reader.ok || chunk_size < 6 || chunk_size > frame_end - chunk_start)
             {
-                l.error = "corrupt chunk header";
+                loader.error = "corrupt chunk header";
                 break;
             }
 
             const size_t chunk_end = chunk_start + chunk_size;
-            reader_t chunk = r;
+            reader_t chunk = reader;
             chunk.size = chunk_end; /* a chunk can never read past its end */
 
             switch (chunk_type)
             {
             case CHUNK_OLD_PALETTE_256:
-                parse_old_palette(&l, &chunk, false);
+                parse_old_palette(&loader, &chunk, false);
                 break;
 
             case CHUNK_OLD_PALETTE_64:
-                parse_old_palette(&l, &chunk, true);
+                parse_old_palette(&loader, &chunk, true);
                 break;
 
             case CHUNK_PALETTE:
-                parse_palette(&l, &chunk);
+                parse_palette(&loader, &chunk);
                 break;
 
             case CHUNK_LAYER:
-                parse_layer(&l, &chunk);
+                parse_layer(&loader, &chunk);
                 break;
 
             case CHUNK_CEL:
-                parse_cel(&l, &chunk, chunk_end, frame);
+                parse_cel(&loader, &chunk, chunk_end, frame);
                 break;
 
             case CHUNK_TAGS:
-                parse_tags(&l, &chunk);
+                parse_tags(&loader, &chunk);
                 break;
 
             case CHUNK_SLICE:
-                parse_slice(&l, &chunk);
+                parse_slice(&loader, &chunk);
                 break;
 
             case CHUNK_TILESET:
-                parse_tileset(&l, &chunk, chunk_end);
+                parse_tileset(&loader, &chunk, chunk_end);
                 break;
 
             default:
                 break; /* color profile, user data, masks... not needed */
             }
 
-            if (!chunk.ok && l.error == NULL)
+            if (!chunk.ok && loader.error == NULL)
             {
-                l.error = "truncated chunk";
+                loader.error = "truncated chunk";
             }
 
-            r.pos = chunk_end;
+            reader.pos = chunk_end;
         }
 
-        r.pos = frame_end;
+        reader.pos = frame_end;
     }
 
-    if (l.error == NULL && !finish_load(&l))
+    if (loader.error == NULL && !finish_load(&loader))
     {
-        l.error = "out of memory";
+        loader.error = "out of memory";
     }
 
-    free(l.cel_info);
+    free(loader.cel_info);
 
-    if (l.error != NULL)
+    if (loader.error != NULL)
     {
-        TraceLog(LOG_WARNING, "ASEPRITE: Failed to load: %s", l.error);
+        TraceLog(LOG_WARNING, "ASEPRITE: Failed to load: %s", loader.error);
         plib_aseprite_unload(ase);
         return false;
     }
@@ -1675,22 +1676,22 @@ bool plib_aseprite_load(plib_aseprite_t *const ase, const char *const path)
 
 void plib_aseprite_unload(plib_aseprite_t *const ase)
 {
-    for (int i = 0; i < ase->cel_count; ++i)
+    for (int cel_index = 0; cel_index < ase->cel_count; ++cel_index)
     {
-        if (!ase->cels[i].linked)
+        if (!ase->cels[cel_index].linked)
         {
-            free(ase->cels[i].pixels);
+            free(ase->cels[cel_index].pixels);
         }
     }
 
-    for (int i = 0; i < ase->slice_count; ++i)
+    for (int slice_index = 0; slice_index < ase->slice_count; ++slice_index)
     {
-        free(ase->slices[i].keys);
+        free(ase->slices[slice_index].keys);
     }
 
-    for (int i = 0; i < ase->tileset_count; ++i)
+    for (int tileset_index = 0; tileset_index < ase->tileset_count; ++tileset_index)
     {
-        free(ase->tilesets[i].pixels);
+        free(ase->tilesets[tileset_index].pixels);
     }
 
     free(ase->frames);
@@ -1709,11 +1710,11 @@ void plib_aseprite_unload(plib_aseprite_t *const ase)
 
 int plib_aseprite_find_tag(const plib_aseprite_t *const ase, const char *const name)
 {
-    for (int i = 0; i < ase->tag_count; ++i)
+    for (int index = 0; index < ase->tag_count; ++index)
     {
-        if (strcmp(ase->tags[i].name, name) == 0)
+        if (strcmp(ase->tags[index].name, name) == 0)
         {
-            return i;
+            return index;
         }
     }
 
@@ -1722,11 +1723,11 @@ int plib_aseprite_find_tag(const plib_aseprite_t *const ase, const char *const n
 
 int plib_aseprite_find_layer(const plib_aseprite_t *const ase, const char *const name)
 {
-    for (int i = 0; i < ase->layer_count; ++i)
+    for (int index = 0; index < ase->layer_count; ++index)
     {
-        if (strcmp(ase->layers[i].name, name) == 0)
+        if (strcmp(ase->layers[index].name, name) == 0)
         {
-            return i;
+            return index;
         }
     }
 
@@ -1735,11 +1736,11 @@ int plib_aseprite_find_layer(const plib_aseprite_t *const ase, const char *const
 
 int plib_aseprite_find_slice(const plib_aseprite_t *const ase, const char *const name)
 {
-    for (int i = 0; i < ase->slice_count; ++i)
+    for (int index = 0; index < ase->slice_count; ++index)
     {
-        if (strcmp(ase->slices[i].name, name) == 0)
+        if (strcmp(ase->slices[index].name, name) == 0)
         {
-            return i;
+            return index;
         }
     }
 
@@ -1754,14 +1755,14 @@ const plib_aseprite_slice_key_t *plib_aseprite_slice_at(const plib_aseprite_t *c
         return NULL;
     }
 
-    const plib_aseprite_slice_t *const s = &ase->slices[slice];
+    const plib_aseprite_slice_t *const slice_info = &ase->slices[slice];
     const plib_aseprite_slice_key_t *found = NULL;
 
-    for (int i = 0; i < s->key_count; ++i)
+    for (int key_index = 0; key_index < slice_info->key_count; ++key_index)
     {
-        if (s->keys[i].frame <= frame && (found == NULL || s->keys[i].frame >= found->frame))
+        if (slice_info->keys[key_index].frame <= frame && (found == NULL || slice_info->keys[key_index].frame >= found->frame))
         {
-            found = &s->keys[i];
+            found = &slice_info->keys[key_index];
         }
     }
 
@@ -1800,42 +1801,42 @@ bool plib_aseprite_layer_shown(const plib_aseprite_t *const ase, int layer)
 /* Compositing                                                               */
 /* ======================================================================== */
 
-static int mul_un8(const int a, const int b)
+static int mul_un8(const int left, const int right)
 {
-    const int t = a * b + 0x80;
-    return ((t >> 8) + t) >> 8;
+    const int product = left * right + 0x80;
+    return ((product >> 8) + product) >> 8;
 }
 
 /** @brief Aseprite's normal blend, straight (non-premultiplied) alpha. */
-static void blend_normal(unsigned char *const dst, const unsigned char *const src,
+static void blend_normal(unsigned char *const destination, const unsigned char *const source,
                          const int opacity)
 {
-    const int src_alpha = mul_un8(src[3], opacity);
+    const int source_alpha = mul_un8(source[3], opacity);
 
-    if (src_alpha == 0)
+    if (source_alpha == 0)
     {
         return;
     }
 
-    const int dst_alpha = dst[3];
+    const int destination_alpha = destination[3];
 
-    if (dst_alpha == 0)
+    if (destination_alpha == 0)
     {
-        dst[0] = src[0];
-        dst[1] = src[1];
-        dst[2] = src[2];
-        dst[3] = (unsigned char)src_alpha;
+        destination[0] = source[0];
+        destination[1] = source[1];
+        destination[2] = source[2];
+        destination[3] = (unsigned char)source_alpha;
         return;
     }
 
-    const int out_alpha = src_alpha + dst_alpha - mul_un8(src_alpha, dst_alpha);
+    const int out_alpha = source_alpha + destination_alpha - mul_un8(source_alpha, destination_alpha);
 
-    for (int c = 0; c < 3; ++c)
+    for (int channel = 0; channel < 3; ++channel)
     {
-        dst[c] = (unsigned char)(dst[c] + (src[c] - dst[c]) * src_alpha / out_alpha);
+        destination[channel] = (unsigned char)(destination[channel] + (source[channel] - destination[channel]) * source_alpha / out_alpha);
     }
 
-    dst[3] = (unsigned char)out_alpha;
+    destination[3] = (unsigned char)out_alpha;
 }
 
 void plib_aseprite_render_frame(const plib_aseprite_t *const ase, const int frame,
@@ -1846,11 +1847,11 @@ void plib_aseprite_render_frame(const plib_aseprite_t *const ase, const int fram
         return;
     }
 
-    const plib_aseprite_frame_t *const f = &ase->frames[frame];
+    const plib_aseprite_frame_t *const frame_info = &ase->frames[frame];
 
-    for (int i = 0; i < f->cel_count; ++i)
+    for (int cel_offset = 0; cel_offset < frame_info->cel_count; ++cel_offset)
     {
-        const plib_aseprite_cel_t *const cel = &ase->cels[f->first_cel + i];
+        const plib_aseprite_cel_t *const cel = &ase->cels[frame_info->first_cel + cel_offset];
         const plib_aseprite_layer_t *const layer = &ase->layers[cel->layer];
 
         if (cel->pixels == NULL || layer->type == PLIB_ASEPRITE_LAYER_GROUP ||
@@ -1866,19 +1867,19 @@ void plib_aseprite_render_frame(const plib_aseprite_t *const ase, const int fram
             continue;
         }
 
-        const int x0 = cel->x < 0 ? -cel->x : 0;
-        const int y0 = cel->y < 0 ? -cel->y : 0;
-        const int x1 = cel->x + cel->width > ase->width ? ase->width - cel->x : cel->width;
-        const int y1 = cel->y + cel->height > ase->height ? ase->height - cel->y : cel->height;
+        const int first_x = cel->x < 0 ? -cel->x : 0;
+        const int first_y = cel->y < 0 ? -cel->y : 0;
+        const int end_x = cel->x + cel->width > ase->width ? ase->width - cel->x : cel->width;
+        const int end_y = cel->y + cel->height > ase->height ? ase->height - cel->y : cel->height;
 
-        for (int y = y0; y < y1; ++y)
+        for (int y = first_y; y < end_y; ++y)
         {
-            const unsigned char *src = cel->pixels + ((size_t)y * cel->width + x0) * 4;
-            unsigned char *dst = rgba + (size_t)(cel->y + y) * stride + (size_t)(cel->x + x0) * 4;
+            const unsigned char *source = cel->pixels + ((size_t)y * cel->width + first_x) * 4;
+            unsigned char *destination = rgba + (size_t)(cel->y + y) * stride + (size_t)(cel->x + first_x) * 4;
 
-            for (int x = x0; x < x1; ++x, src += 4, dst += 4)
+            for (int x = first_x; x < end_x; ++x, source += 4, destination += 4)
             {
-                blend_normal(dst, src, opacity);
+                blend_normal(destination, source, opacity);
             }
         }
     }
@@ -2100,12 +2101,12 @@ void plib_aseprite_anim_play(plib_aseprite_anim_t *const anim, const plib_asepri
 
     if (tag >= 0 && tag < ase->tag_count)
     {
-        const plib_aseprite_tag_t *const t = &ase->tags[tag];
+        const plib_aseprite_tag_t *const tag_info = &ase->tags[tag];
         anim->tag = tag;
-        anim->from = t->from;
-        anim->to = t->to;
-        anim->direction = t->direction;
-        anim->repeat = t->repeat;
+        anim->from = tag_info->from;
+        anim->to = tag_info->to;
+        anim->direction = tag_info->direction;
+        anim->repeat = tag_info->repeat;
     }
     else
     {
@@ -2180,16 +2181,16 @@ static bool anim_advance(plib_aseprite_anim_t *const anim)
 }
 
 void plib_aseprite_anim_update(plib_aseprite_anim_t *const anim, const plib_aseprite_t *const ase,
-                             const float dt)
+                             const float delta_seconds)
 {
     anim->looped = false;
 
-    if (anim->finished || ase->frame_count <= 0 || dt <= 0.0f || anim->speed <= 0.0f)
+    if (anim->finished || ase->frame_count <= 0 || delta_seconds <= 0.0f || anim->speed <= 0.0f)
     {
         return;
     }
 
-    anim->elapsed_ms += dt * 1000.0f * anim->speed;
+    anim->elapsed_ms += delta_seconds * 1000.0f * anim->speed;
     int duration = frame_duration(ase, anim->frame);
 
     while (anim->elapsed_ms >= (float)duration)
@@ -2215,26 +2216,26 @@ float plib_aseprite_anim_progress(const plib_aseprite_anim_t *const anim,
         return 1.0f;
     }
 
-    float total = 0.0f;
-    float done = anim->elapsed_ms;
+    float total_ms = 0.0f;
+    float elapsed_ms = anim->elapsed_ms;
 
     for (int frame = anim->from; frame <= anim->to; ++frame)
     {
         const float duration = (float)frame_duration(ase, frame);
-        total += duration;
+        total_ms += duration;
         const bool behind = anim->step > 0 ? frame < anim->frame : frame > anim->frame;
 
         if (behind)
         {
-            done += duration;
+            elapsed_ms += duration;
         }
     }
 
-    if (total <= 0.0f)
+    if (total_ms <= 0.0f)
     {
         return 0.0f;
     }
 
-    const float progress = done / total;
+    const float progress = elapsed_ms / total_ms;
     return progress < 1.0f ? progress : 1.0f;
 }

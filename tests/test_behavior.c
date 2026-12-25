@@ -63,9 +63,9 @@ static bool is_grenade_nearby(void *const context)
     return ((const test_enemy_t *)context)->is_grenade_nearby;
 }
 
-static plib_behavior_status_t idle_update(void *const context, const float dt)
+static plib_behavior_status_t idle_update(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     ((test_enemy_t *)context)->idle_ticks += 1;
     return PLIB_BEHAVIOR_STATUS_RUNNING;
 }
@@ -78,73 +78,73 @@ static void idle_exit(void *const context, const plib_behavior_status_t status)
     }
 }
 
-static plib_behavior_status_t attack_update(void *const context, const float dt)
+static plib_behavior_status_t attack_update(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     ((test_enemy_t *)context)->attack_ticks += 1;
     return PLIB_BEHAVIOR_STATUS_RUNNING;
 }
 
-static plib_behavior_status_t flee_update(void *const context, const float dt)
+static plib_behavior_status_t flee_update(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     ((test_enemy_t *)context)->flee_ticks += 1;
     return PLIB_BEHAVIOR_STATUS_RUNNING;
 }
 
-static plib_behavior_status_t grenade_update(void *const context, const float dt)
+static plib_behavior_status_t grenade_update(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     ((test_enemy_t *)context)->grenade_throws += 1;
     return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
 }
 
-static plib_behavior_status_t walk_update(void *const context, const float dt)
+static plib_behavior_status_t walk_update(void *const context, const float delta_seconds)
 {
     test_enemy_t *const enemy = (test_enemy_t *)context;
-    (void)dt;
+    (void)delta_seconds;
     enemy->walk_ticks += 1;
 
     record(enemy, 'w');
     return (enemy->walk_ticks >= TEST_WALK_TICKS) ? PLIB_BEHAVIOR_STATUS_SUCCEEDED : PLIB_BEHAVIOR_STATUS_RUNNING;
 }
 
-static plib_behavior_status_t look_update(void *const context, const float dt)
+static plib_behavior_status_t look_update(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     record((test_enemy_t *)context, 'l');
     return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
 }
 
-static plib_behavior_status_t taunt_update(void *const context, const float dt)
+static plib_behavior_status_t taunt_update(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     record((test_enemy_t *)context, 't');
     return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
 }
 
-static plib_behavior_status_t fail_update(void *const context, const float dt)
+static plib_behavior_status_t fail_update(void *const context, const float delta_seconds)
 {
     (void)context;
-    (void)dt;
+    (void)delta_seconds;
     return PLIB_BEHAVIOR_STATUS_FAILED;
 }
 
-static plib_behavior_status_t one_off_0(void *const context, const float dt)
+static plib_behavior_status_t one_off_0(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     ((test_enemy_t *)context)->one_off_counts[0] += 1;
     return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
 }
-static plib_behavior_status_t one_off_1(void *const context, const float dt)
+static plib_behavior_status_t one_off_1(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     ((test_enemy_t *)context)->one_off_counts[1] += 1;
     return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
 }
-static plib_behavior_status_t one_off_2(void *const context, const float dt)
+static plib_behavior_status_t one_off_2(void *const context, const float delta_seconds)
 {
-    (void)dt;
+    (void)delta_seconds;
     ((test_enemy_t *)context)->one_off_counts[2] += 1;
     return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
 }

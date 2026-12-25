@@ -255,9 +255,9 @@ bool plib_net_resolve(const char *const text, const unsigned short default_port,
     return true;
 }
 
-bool plib_net_address_equal(const plib_net_address_t a, const plib_net_address_t b)
+bool plib_net_address_equal(const plib_net_address_t left, const plib_net_address_t right)
 {
-    return a.host == b.host && a.port == b.port;
+    return left.host == right.host && left.port == right.port;
 }
 
 void plib_net_address_text(const plib_net_address_t address, char *const buffer, const int buffer_size)

@@ -128,18 +128,18 @@ static bool order_plugin(plib_plugin_registry_t *const registry, const int index
 
     for (int slot = 0; slot < count; ++slot)
     {
-        const plib_plugin_requirement_t *const need = &desc->requirements[slot];
-        const int other = find_index(registry, need->name);
+        const plib_plugin_requirement_t *const requirement = &desc->requirements[slot];
+        const int other = find_index(registry, requirement->name);
 
         if (other < 0)
         {
-            set_error(registry, "plugin '%s' requires '%s', which is missing", plugin->name, need->name);
+            set_error(registry, "plugin '%s' requires '%s', which is missing", plugin->name, requirement->name);
             return false;
         }
 
-        if (registry->plugins[other].desc->version < need->min_version)
+        if (registry->plugins[other].desc->version < requirement->min_version)
         {
-            set_error(registry, "plugin '%s' requires '%s' version %d, found %d", plugin->name, need->name, need->min_version, registry->plugins[other].desc->version);
+            set_error(registry, "plugin '%s' requires '%s' version %d, found %d", plugin->name, requirement->name, requirement->min_version, registry->plugins[other].desc->version);
             return false;
         }
 
@@ -322,9 +322,9 @@ bool plib_plugin_start_all(plib_plugin_registry_t *const registry)
             context->state = NULL;
 
             /* Unwind what already started. */
-            for (int back = slot - 1; back >= 0; --back)
+            for (int started_slot = slot - 1; started_slot >= 0; --started_slot)
             {
-                stop_plugin(&registry->plugins[registry->start_order[back]]);
+                stop_plugin(&registry->plugins[registry->start_order[started_slot]]);
             }
 
             registry->started_count = 0;
