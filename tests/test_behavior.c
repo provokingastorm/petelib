@@ -104,9 +104,9 @@ static plib_behavior_status_t walk_update(void *const context, const float dt)
     test_enemy_t *const enemy = (test_enemy_t *)context;
     (void)dt;
     enemy->walk_ticks += 1;
+
     record(enemy, 'w');
-    return (enemy->walk_ticks >= TEST_WALK_TICKS) ? PLIB_BEHAVIOR_STATUS_SUCCEEDED
-                                                  : PLIB_BEHAVIOR_STATUS_RUNNING;
+    return (enemy->walk_ticks >= TEST_WALK_TICKS) ? PLIB_BEHAVIOR_STATUS_SUCCEEDED : PLIB_BEHAVIOR_STATUS_RUNNING;
 }
 
 static plib_behavior_status_t look_update(void *const context, const float dt)
@@ -179,71 +179,29 @@ typedef struct combat_tree_s
 static void build_combat_tree(combat_tree_t *const combat)
 {
     plib_behavior_tree_t *const tree = &combat->tree;
+
     plib_behavior_tree_init(tree);
 
-    const plib_behavior_node_config_t root_config =
-    {
-        .name = "root"
-    }
-    ;
+    const plib_behavior_node_config_t root_config = { .name = "root" };
     combat->root = plib_behavior_add_decider(tree, PLIB_BEHAVIOR_NODE_PRIORITY, &root_config);
 
-    const plib_behavior_node_config_t flee_config =
-    {
-        .name = "flee",
-                                                    .update = flee_update,
-                                                    .relevance = is_grenade_nearby
-                                                    }
-                                                    ;
+    const plib_behavior_node_config_t flee_config = { .name = "flee", .update = flee_update, .relevance = is_grenade_nearby };
     combat->flee = plib_behavior_add_action(tree, &flee_config);
 
-    const plib_behavior_node_config_t impulse_config =
-    {
-        .name = "flee_impulse",
-                                                       .relevance = is_grenade_nearby
-                                                       }
-                                                       ;
+    const plib_behavior_node_config_t impulse_config = { .name = "flee_impulse", .relevance = is_grenade_nearby };
     combat->flee_impulse = plib_behavior_add_impulse(tree, combat->flee, &impulse_config);
 
     /* Stimulus version: its own flee action without the grenade check. */
-    const plib_behavior_node_config_t damaged_config =
-    {
-        .name = "flee_on_damage",
-                                                       .update = flee_update,
-                                                       .stimulus_mask = 1u
-                                                                        << TEST_STIMULUS_DAMAGED
-                                                                        }
-                                                                        ;
+    const plib_behavior_node_config_t damaged_config = { .name = "flee_on_damage", .update = flee_update, .stimulus_mask = 1u << TEST_STIMULUS_DAMAGED };
     combat->flee_on_damage = plib_behavior_add_action(tree, &damaged_config);
 
-    const plib_behavior_node_config_t grenade_config =
-    {
-        .name = "grenade",
-                                                       .update = grenade_update,
-                                                       .relevance = has_target,
-                                                       .tag_mask = TEST_TAG_COMBAT,
-                                                       .cooldown_seconds = TEST_GRENADE_COOLDOWN
-                                                       }
-                                                       ;
+    const plib_behavior_node_config_t grenade_config = { .name = "grenade", .update = grenade_update, .relevance = has_target, .tag_mask = TEST_TAG_COMBAT, .cooldown_seconds = TEST_GRENADE_COOLDOWN };
     combat->grenade = plib_behavior_add_action(tree, &grenade_config);
 
-    const plib_behavior_node_config_t attack_config =
-    {
-        .name = "attack",
-                                                      .update = attack_update,
-                                                      .relevance = has_target,
-                                                      .tag_mask = TEST_TAG_COMBAT
-                                                      }
-                                                      ;
+    const plib_behavior_node_config_t attack_config = { .name = "attack", .update = attack_update, .relevance = has_target, .tag_mask = TEST_TAG_COMBAT };
     combat->attack = plib_behavior_add_action(tree, &attack_config);
 
-    const plib_behavior_node_config_t idle_config =
-    {
-        .name = "idle",
-                                                    .update = idle_update,
-                                                    .exit = idle_exit
-                                                    }
-                                                    ;
+    const plib_behavior_node_config_t idle_config = { .name = "idle", .update = idle_update, .exit = idle_exit };
     combat->idle = plib_behavior_add_action(tree, &idle_config);
 
     plib_behavior_add_child(tree, combat->root, combat->flee_impulse);
@@ -261,11 +219,8 @@ static void test_priority_tags_and_cooldown(void)
 {
     static combat_tree_t combat;
     static plib_behavior_actor_t actor;
-    test_enemy_t enemy =
-    {
-        0
-    }
-    ;
+    test_enemy_t enemy = { 0 };
+
     build_combat_tree(&combat);
     plib_behavior_actor_init(&actor, &combat.tree, NULL, &enemy);
     plib_behavior_actor_set_tags(&actor, TEST_TAG_IDLE);
@@ -275,6 +230,7 @@ static void test_priority_tags_and_cooldown(void)
 
     /* A target alone is not enough: grenade/attack are combat only. */
     enemy.has_target = true;
+
     plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     CHECK(plib_behavior_actor_is_node_active(&actor, combat.idle));
 
@@ -292,6 +248,7 @@ static void test_priority_tags_and_cooldown(void)
     {
         plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     }
+
     CHECK(enemy.grenade_throws == 1);
 
     /* After it, the grenade interrupts attack again. */
@@ -299,6 +256,7 @@ static void test_priority_tags_and_cooldown(void)
     {
         plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     }
+
     CHECK(enemy.grenade_throws == 2);
 }
 
@@ -306,14 +264,12 @@ static void test_stimulus_and_impulse(void)
 {
     static combat_tree_t combat;
     static plib_behavior_actor_t actor;
-    test_enemy_t enemy =
-    {
-        0
-    }
-    ;
+    test_enemy_t enemy = { 0 };
+
     build_combat_tree(&combat);
     plib_behavior_actor_init(&actor, &combat.tree, NULL, &enemy);
     plib_behavior_actor_set_tags(&actor, TEST_TAG_COMBAT);
+
     enemy.has_target = true;
 
     plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS); /* grenade */
@@ -324,16 +280,19 @@ static void test_stimulus_and_impulse(void)
     plib_behavior_actor_post_stimulus(&actor, TEST_STIMULUS_DAMAGED, TEST_STIMULUS_DURATION);
     plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     CHECK(plib_behavior_actor_is_node_active(&actor, combat.flee_on_damage));
+
     for (int tick = 0; tick < 3; ++tick)
     {
         plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     }
+
     CHECK(!plib_behavior_actor_has_stimulus(&actor, TEST_STIMULUS_DAMAGED));
     CHECK(plib_behavior_actor_is_node_active(&actor, combat.attack));
 
     /* The impulse raises "flee" above everything while a grenade is near.
      * The flee node runs in the impulse's place, not at its home slot. */
     enemy.is_grenade_nearby = true;
+
     plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     CHECK(plib_behavior_actor_is_node_active(&actor, combat.flee_impulse));
     CHECK(plib_behavior_actor_is_node_active(&actor, combat.flee));
@@ -341,11 +300,12 @@ static void test_stimulus_and_impulse(void)
 
     int path[TEST_PATH_CAPACITY];
     const int path_length = plib_behavior_actor_get_active_path(&actor, path, TEST_PATH_CAPACITY);
+
     CHECK(path_length == 3);
-    CHECK(path_length == 3 && path[0] == combat.root && path[1] == combat.flee_impulse &&
-          path[2] == combat.flee);
+    CHECK(path_length == 3 && path[0] == combat.root && path[1] == combat.flee_impulse && path[2] == combat.flee);
 
     enemy.is_grenade_nearby = false;
+
     plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     CHECK(!plib_behavior_actor_is_node_active(&actor, combat.flee));
 }
@@ -357,16 +317,9 @@ static void test_styles(void)
     static plib_behavior_actor_t brave;
     static plib_behavior_style_t coward_style;
     static plib_behavior_style_t brave_style;
-    test_enemy_t coward_enemy =
-    {
-        0
-    }
-    ;
-    test_enemy_t brave_enemy =
-    {
-        0
-    }
-    ;
+    test_enemy_t coward_enemy = { 0 };
+    test_enemy_t brave_enemy = { 0 };
+
     build_combat_tree(&combat);
 
     /* "coward" never fights; "brave" inherits coward but re-enables attack
@@ -381,6 +334,7 @@ static void test_styles(void)
     plib_behavior_actor_init(&brave, &combat.tree, &brave_style, &brave_enemy);
     plib_behavior_actor_set_tags(&coward, TEST_TAG_COMBAT);
     plib_behavior_actor_set_tags(&brave, TEST_TAG_COMBAT);
+
     coward_enemy.has_target = true;
     brave_enemy.has_target = true;
 
@@ -395,36 +349,17 @@ static void test_sequence_and_timeout(void)
 {
     static plib_behavior_tree_t tree;
     static plib_behavior_actor_t actor;
-    test_enemy_t enemy =
-    {
-        0
-    }
-    ;
+    test_enemy_t enemy = { 0 };
+
     plib_behavior_tree_init(&tree);
 
     /* patrol (sequence): walk (2 ticks), look, taunt, then repeat. */
-    const plib_behavior_node_config_t patrol_config =
-    {
-        .name = "patrol"
-    }
-    ;
-    const int patrol =
-        plib_behavior_add_decider(&tree, PLIB_BEHAVIOR_NODE_SEQUENCE_LOOP, &patrol_config);
-    const plib_behavior_node_config_t walk_config =
-    {
-        .name = "walk", .update = walk_update
-    }
-    ;
-    const plib_behavior_node_config_t look_config =
-    {
-        .name = "look", .update = look_update
-    }
-    ;
-    const plib_behavior_node_config_t taunt_config =
-    {
-        .name = "taunt", .update = taunt_update
-    }
-    ;
+    const plib_behavior_node_config_t patrol_config = { .name = "patrol" };
+    const int patrol = plib_behavior_add_decider(&tree, PLIB_BEHAVIOR_NODE_SEQUENCE_LOOP, &patrol_config);
+    const plib_behavior_node_config_t walk_config = { .name = "walk", .update = walk_update };
+    const plib_behavior_node_config_t look_config = { .name = "look", .update = look_update };
+    const plib_behavior_node_config_t taunt_config = { .name = "taunt", .update = taunt_update };
+
     plib_behavior_add_child(&tree, patrol, plib_behavior_add_action(&tree, &walk_config));
     plib_behavior_add_child(&tree, patrol, plib_behavior_add_action(&tree, &look_config));
     plib_behavior_add_child(&tree, patrol, plib_behavior_add_action(&tree, &taunt_config));
@@ -435,6 +370,7 @@ static void test_sequence_and_timeout(void)
     {
         plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     }
+
     /* walk, walk, look, taunt, then walk again (walk_ticks keeps counting
      * so the second walk finishes in one tick). */
     CHECK(strcmp(enemy.order, "wwltw") == 0);
@@ -443,20 +379,12 @@ static void test_sequence_and_timeout(void)
     static plib_behavior_tree_t failing_tree;
     static plib_behavior_actor_t failing_actor;
     plib_behavior_tree_init(&failing_tree);
-    const plib_behavior_node_config_t sequence_config =
-    {
-        .name = "sequence"
-    }
-    ;
-    const int sequence =
-        plib_behavior_add_decider(&failing_tree, PLIB_BEHAVIOR_NODE_SEQUENCE, &sequence_config);
-    const plib_behavior_node_config_t fail_config =
-    {
-        .name = "fail", .update = fail_update
-    }
-    ;
-    plib_behavior_add_child(&failing_tree, sequence,
-                          plib_behavior_add_action(&failing_tree, &fail_config));
+
+    const plib_behavior_node_config_t sequence_config = { .name = "sequence" };
+    const int sequence = plib_behavior_add_decider(&failing_tree, PLIB_BEHAVIOR_NODE_SEQUENCE, &sequence_config);
+    const plib_behavior_node_config_t fail_config = { .name = "fail", .update = fail_update };
+
+    plib_behavior_add_child(&failing_tree, sequence, plib_behavior_add_action(&failing_tree, &fail_config));
     plib_behavior_set_root(&failing_tree, sequence);
     plib_behavior_actor_init(&failing_actor, &failing_tree, NULL, &enemy);
     CHECK(plib_behavior_actor_tick(&failing_actor, TEST_DELTA_SECONDS) == PLIB_BEHAVIOR_STATUS_FAILED);
@@ -465,23 +393,22 @@ static void test_sequence_and_timeout(void)
     static plib_behavior_tree_t timeout_tree;
     static plib_behavior_actor_t timeout_actor;
     plib_behavior_tree_init(&timeout_tree);
-    const plib_behavior_node_config_t search_config =
-    {
-        .name = "search",
-                                                      .update = idle_update,
-                                                      .max_run_seconds = TEST_TIMEOUT_SECONDS
-                                                      }
-                                                      ;
+
+    const plib_behavior_node_config_t search_config = { .name = "search", .update = idle_update, .max_run_seconds = TEST_TIMEOUT_SECONDS };
     const int search = plib_behavior_add_action(&timeout_tree, &search_config);
+
     plib_behavior_set_root(&timeout_tree, search);
     plib_behavior_actor_init(&timeout_actor, &timeout_tree, NULL, &enemy);
+
     plib_behavior_status_t status = PLIB_BEHAVIOR_STATUS_RUNNING;
     int ticks = 0;
+
     while (status == PLIB_BEHAVIOR_STATUS_RUNNING && ticks < 10)
     {
         status = plib_behavior_actor_tick(&timeout_actor, TEST_DELTA_SECONDS);
         ticks += 1;
     }
+
     CHECK(status == PLIB_BEHAVIOR_STATUS_SUCCEEDED);
     CHECK(ticks >= 3 && ticks <= 4); /* 0.3 s at 0.1 s per tick (+rounding) */
 }
@@ -490,34 +417,21 @@ static void test_one_off_random(void)
 {
     static plib_behavior_tree_t tree;
     static plib_behavior_actor_t actor;
-    test_enemy_t enemy =
-    {
-        0
-    }
-    ;
+    test_enemy_t enemy = { 0 };
+
     plib_behavior_tree_init(&tree);
 
-    const plib_behavior_node_config_t quip_config =
-    {
-        .name = "quip"
-    }
-    ;
+    const plib_behavior_node_config_t quip_config = { .name = "quip" };
     const int quip = plib_behavior_add_decider(&tree, PLIB_BEHAVIOR_NODE_ONE_OFF_RANDOM, &quip_config);
-    const plib_behavior_update_fn updates[TEST_ONE_OFF_CHILD_COUNT] =
-    {
-        one_off_0, one_off_1,
-                                                                      one_off_2
-                                                                      }
-                                                                      ;
+    const plib_behavior_update_fn updates[TEST_ONE_OFF_CHILD_COUNT] = { one_off_0, one_off_1, one_off_2 };
+
     for (int index = 0; index < TEST_ONE_OFF_CHILD_COUNT; ++index)
     {
-        const plib_behavior_node_config_t config =
-        {
-            .name = "line", .update = updates[index]
-        }
-        ;
+        const plib_behavior_node_config_t config = { .name = "line", .update = updates[index] };
+
         plib_behavior_add_child(&tree, quip, plib_behavior_add_action(&tree, &config));
     }
+
     plib_behavior_set_root(&tree, quip);
     plib_behavior_actor_init(&actor, &tree, NULL, &enemy);
 
@@ -528,6 +442,7 @@ static void test_one_off_random(void)
         {
             plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
         }
+
         for (int index = 0; index < TEST_ONE_OFF_CHILD_COUNT; ++index)
         {
             CHECK(enemy.one_off_counts[index] == round);
@@ -539,36 +454,17 @@ static void test_non_interruptible(void)
 {
     static plib_behavior_tree_t tree;
     static plib_behavior_actor_t actor;
-    test_enemy_t enemy =
-    {
-        0
-    }
-    ;
+    test_enemy_t enemy = { 0 };
+
     plib_behavior_tree_init(&tree);
 
-    const plib_behavior_node_config_t root_config =
-    {
-        .name = "root"
-    }
-    ;
+    const plib_behavior_node_config_t root_config = { .name = "root" };
     const int root = plib_behavior_add_decider(&tree, PLIB_BEHAVIOR_NODE_PRIORITY, &root_config);
-    const plib_behavior_node_config_t attack_config =
-    {
-        .name = "attack",
-                                                      .update = attack_update,
-                                                      .relevance = has_target
-                                                      }
-                                                      ;
+    const plib_behavior_node_config_t attack_config = { .name = "attack", .update = attack_update, .relevance = has_target };
     const int attack = plib_behavior_add_action(&tree, &attack_config);
-    const plib_behavior_node_config_t reload_config =
-    {
-        .name = "reload",
-                                                      .update = idle_update,
-                                                      .flags = PLIB_BEHAVIOR_FLAG_NON_INTERRUPTIBLE,
-                                                      .max_run_seconds = TEST_TIMEOUT_SECONDS
-                                                      }
-                                                      ;
+    const plib_behavior_node_config_t reload_config = { .name = "reload", .update = idle_update, .flags = PLIB_BEHAVIOR_FLAG_NON_INTERRUPTIBLE, .max_run_seconds = TEST_TIMEOUT_SECONDS };
     const int reload = plib_behavior_add_action(&tree, &reload_config);
+
     plib_behavior_add_child(&tree, root, attack);
     plib_behavior_add_child(&tree, root, reload);
     plib_behavior_set_root(&tree, root);
@@ -579,13 +475,16 @@ static void test_non_interruptible(void)
 
     /* Attack becomes relevant, but the reload must finish first. */
     enemy.has_target = true;
+
     plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     CHECK(plib_behavior_actor_is_node_active(&actor, reload));
     CHECK(enemy.attack_ticks == 0);
+
     for (int tick = 0; tick < 3; ++tick)
     {
         plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS);
     }
+
     CHECK(plib_behavior_actor_is_node_active(&actor, attack));
 }
 
@@ -593,22 +492,16 @@ static void test_builder_validation(void)
 {
     static plib_behavior_tree_t tree;
     plib_behavior_tree_init(&tree);
-    const plib_behavior_node_config_t empty_config =
-    {
-        .name = "empty"
-    }
-    ;
-    const plib_behavior_node_config_t action_config =
-    {
-        .name = "action", .update = idle_update
-    }
-    ;
+
+    const plib_behavior_node_config_t empty_config = { .name = "empty" };
+    const plib_behavior_node_config_t action_config = { .name = "action", .update = idle_update };
 
     CHECK(plib_behavior_add_action(&tree, &empty_config) == PLIB_BEHAVIOR_INVALID_NODE);
-    CHECK(plib_behavior_add_decider(&tree, PLIB_BEHAVIOR_NODE_ACTION, &empty_config) ==
-          PLIB_BEHAVIOR_INVALID_NODE);
+    CHECK(plib_behavior_add_decider(&tree, PLIB_BEHAVIOR_NODE_ACTION, &empty_config) == PLIB_BEHAVIOR_INVALID_NODE);
+
     const int action = plib_behavior_add_action(&tree, &action_config);
     const int other = plib_behavior_add_action(&tree, &action_config);
+
     CHECK(!plib_behavior_add_child(&tree, action, other)); /* not a decider */
     CHECK(plib_behavior_add_impulse(&tree, PLIB_BEHAVIOR_MAX_NODES, NULL) == PLIB_BEHAVIOR_INVALID_NODE);
 }

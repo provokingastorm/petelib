@@ -173,32 +173,35 @@ typedef struct game_s
 /** @brief Reads pivotX / pivotY from a Wargroove .meta file next to the .ase. */
 static Vector2 read_pivot(const char *const ase_path, const plib_aseprite_t *const doc)
 {
-    Vector2 pivot =
-    {
-        (float)doc->width * 0.5f, (float)doc->height
-    }
-    ;
+    Vector2 pivot = { (float)doc->width * 0.5f, (float)doc->height };
     char meta_path[1100];
     snprintf(meta_path, sizeof(meta_path), "%s.meta", ase_path);
+
     if (!FileExists(meta_path))
     {
         return pivot;
     }
+
     char *const text = LoadFileText(meta_path);
+
     if (text == NULL)
     {
         return pivot;
     }
+
     const char *const x = strstr(text, "pivotX:");
     const char *const y = strstr(text, "pivotY:");
+
     if (x != NULL)
     {
         pivot.x = (float)atof(x + 7);
     }
+
     if (y != NULL)
     {
         pivot.y = (float)atof(y + 7);
     }
+
     UnloadFileText(text);
     return pivot;
 }
@@ -208,13 +211,16 @@ static void load_body(body_t *const body, const char *const folder, const char *
 {
     char path[1024];
     snprintf(path, sizeof(path), "%s/%s", folder, file);
+
     body->scale = scale;
     body->loaded = plib_aseprite_sprite_load(&body->sprite, path);
+
     if (!body->loaded)
     {
         snprintf(body->error, sizeof(body->error), "Could not load %s", path);
         return;
     }
+
     body->pivot = read_pivot(path, &body->sprite.doc);
 }
 
@@ -231,6 +237,7 @@ static const plib_aseprite_t *current_doc(game_t *const game)
 static void set_status(game_t *const game, const char *const text)
 {
     snprintf(game->status, sizeof(game->status), "%s", text);
+
     game->status_time = 2.0f;
 }
 
@@ -245,30 +252,37 @@ static int tag_or(const plib_aseprite_t *const doc, const char *const name,
 static int idle_tag(game_t *const game)
 {
     const plib_aseprite_t *const doc = current_doc(game);
+
     if (game->view == VIEW_BATTLE)
     {
         static const char *const names[OUTFIT_COUNT] = { "idle", "idle_crown", "idle_nosword" };
         return tag_or(doc, names[game->outfit], "idle");
     }
+
     return plib_aseprite_find_tag(doc, "idle");
 }
 
 static int run_tag(game_t *const game, const Vector2 move, const bool sprint)
 {
     const plib_aseprite_t *const doc = current_doc(game);
+
     if (game->view == VIEW_BATTLE)
     {
         static const char *const names[OUTFIT_COUNT] = { "run", "run_crown", "run_nosword" };
+
         if (sprint)
         {
             return tag_or(doc, "angry_run", names[game->outfit]);
         }
+
         return tag_or(doc, names[game->outfit], "run");
     }
+
     if (fabsf(move.y) > fabsf(move.x))
     {
         return plib_aseprite_find_tag(doc, move.y < 0.0f ? "run_up" : "run_down");
     }
+
     return plib_aseprite_find_tag(doc, "run");
 }
 
@@ -277,6 +291,7 @@ static void play_once(game_t *const game, const char *const name)
 {
     const plib_aseprite_t *const doc = current_doc(game);
     const int tag = plib_aseprite_find_tag(doc, name);
+
     if (tag == PLIB_ASEPRITE_NO_TAG)
     {
         char text[96];
@@ -284,7 +299,9 @@ static void play_once(game_t *const game, const char *const name)
         set_status(game, text);
         return;
     }
+
     plib_aseprite_anim_play(&game->anim, doc, tag);
+
     game->anim.repeat = 1; /* the files loop every tag; actions play once */
     game->anim.speed = game->speed;
     game->action = ACTION_ONE_SHOT;
@@ -293,6 +310,7 @@ static void play_once(game_t *const game, const char *const name)
 static void die(game_t *const game)
 {
     play_once(game, "death");
+
     if (game->action == ACTION_ONE_SHOT)
     {
         game->action = ACTION_DEAD;
@@ -302,17 +320,21 @@ static void die(game_t *const game)
 static void revive(game_t *const game)
 {
     game->action = ACTION_NONE;
+
     plib_aseprite_anim_play(&game->anim, current_doc(game), idle_tag(game));
+
     game->anim.speed = game->speed;
 }
 
 static void preview(game_t *const game, const int direction)
 {
     const plib_aseprite_t *const doc = current_doc(game);
+
     if (doc->tag_count == 0)
     {
         return;
     }
+
     if (game->action == ACTION_PREVIEW)
     {
         game->preview_tag = (game->preview_tag + direction + doc->tag_count) % doc->tag_count;
@@ -321,7 +343,9 @@ static void preview(game_t *const game, const int direction)
     {
         game->preview_tag = game->anim.tag;
     }
+
     plib_aseprite_anim_play(&game->anim, doc, game->preview_tag);
+
     game->anim.speed = game->speed;
     game->action = ACTION_PREVIEW;
 }
@@ -331,13 +355,16 @@ static void switch_view(game_t *const game)
     for (int i = 1; i <= VIEW_COUNT; ++i)
     {
         const view_t next = (view_t)((game->view + i) % VIEW_COUNT);
+
         if (game->bodies[next].loaded)
         {
             game->view = next;
             break;
         }
     }
+
     game->preview_tag = 0;
+
     revive(game);
 }
 
@@ -351,22 +378,26 @@ static void update(game_t *const game, const float dt)
         switch_view(game);
         return;
     }
+
     if (plib_input_pressed(in, BUTTON_PAUSE))
     {
         game->paused = !game->paused;
     }
+
     if (plib_input_pressed(in, BUTTON_SLOWER) || plib_input_pressed(in, BUTTON_FASTER))
     {
         game->speed *= plib_input_pressed(in, BUTTON_FASTER) ? 2.0f : 0.5f;
         game->speed = game->speed < 0.125f ? 0.125f : (game->speed > 4.0f ? 4.0f : game->speed);
         game->anim.speed = game->speed;
     }
+
     if (plib_input_pressed(in, BUTTON_OUTFIT) && game->view == VIEW_BATTLE)
     {
         game->outfit = (outfit_t)((game->outfit + 1) % OUTFIT_COUNT);
         char text[64];
         snprintf(text, sizeof(text), "Outfit: %s", outfit_names[game->outfit]);
         set_status(game, text);
+
         if (game->action == ACTION_NONE)
         {
             plib_aseprite_anim_set(&game->anim, doc, idle_tag(game));
@@ -402,6 +433,7 @@ static void update(game_t *const game, const float dt)
         else
         {
             play_once(game, "emote_dance");
+
             game->action = ACTION_PREVIEW; /* dance until you move */
             game->anim.repeat = 0;
         }
@@ -417,28 +449,35 @@ static void update(game_t *const game, const float dt)
 
     /* Movement: free unless an action owns the body; moving ends previews. */
     Vector2 move = in->move;
+
     if (game->view == VIEW_BATTLE)
     {
         move.y = 0.0f;
     }
+
     const bool moving = fabsf(move.x) > 0.01f || fabsf(move.y) > 0.01f;
+
     if (game->action == ACTION_PREVIEW && moving)
     {
         game->action = ACTION_NONE;
     }
+
     if (game->action == ACTION_NONE)
     {
         const bool sprint = plib_input_held(in, BUTTON_SPRINT);
+
         if (moving)
         {
             float speed = game->view == VIEW_MAP ? MAP_SPEED : (sprint ? SPRINT_SPEED : RUN_SPEED);
             Vector2 *const position = &game->position[game->view];
             position->x += move.x * speed * dt;
             position->y += move.y * speed * dt;
+
             if (fabsf(move.x) > 0.01f)
             {
                 game->facing_left = move.x < 0.0f;
             }
+
             if (plib_aseprite_anim_set(&game->anim, doc, run_tag(game, move, sprint)))
             {
                 game->anim.speed = game->speed;
@@ -456,6 +495,7 @@ static void update(game_t *const game, const float dt)
     const float half = (float)body->sprite.doc.width * body->scale * 0.25f;
     position->x = position->x < half ? half : position->x;
     position->x = position->x > SCREEN_WIDTH - half ? SCREEN_WIDTH - half : position->x;
+
     if (game->view == VIEW_MAP)
     {
         position->y = position->y < 200.0f ? 200.0f : position->y;
@@ -470,12 +510,16 @@ static void update(game_t *const game, const float dt)
     {
         plib_aseprite_anim_update(&game->anim, doc, dt);
     }
+
     if (game->action == ACTION_ONE_SHOT && game->anim.finished)
     {
         game->action = ACTION_NONE;
+
         plib_aseprite_anim_play(&game->anim, doc, idle_tag(game));
+
         game->anim.speed = game->speed;
     }
+
     if (game->status_time > 0.0f)
     {
         game->status_time -= dt;
@@ -488,22 +532,22 @@ static void draw_background(const game_t *const game)
 {
     if (game->view == VIEW_BATTLE)
     {
-        DrawRectangleGradientV(0, 0, SCREEN_WIDTH, (int)BATTLE_GROUND_Y,
-                               (Color){ 92, 148, 214, 255 }, (Color){ 186, 222, 240, 255 });
-        DrawRectangle(0, (int)BATTLE_GROUND_Y - 12, SCREEN_WIDTH,
-                      SCREEN_HEIGHT - (int)BATTLE_GROUND_Y + 12, (Color){ 96, 160, 72, 255 });
+        DrawRectangleGradientV(0, 0, SCREEN_WIDTH, (int)BATTLE_GROUND_Y, (Color){ 92, 148, 214, 255 }, (Color){ 186, 222, 240, 255 });
+        DrawRectangle(0, (int)BATTLE_GROUND_Y - 12, SCREEN_WIDTH, SCREEN_HEIGHT - (int)BATTLE_GROUND_Y + 12, (Color){ 96, 160, 72, 255 });
         DrawRectangle(0, (int)BATTLE_GROUND_Y - 12, SCREEN_WIDTH, 6, (Color){ 128, 192, 92, 255 });
         return;
     }
+
     /* Map: a checkerboard of grass tiles, Wargroove style. */
     const int tile = 48 * 2;
+
     for (int y = 0; y < SCREEN_HEIGHT; y += tile)
     {
         for (int x = 0; x < SCREEN_WIDTH; x += tile)
         {
             const bool dark = ((x + y) / tile) % 2 == 0;
-            DrawRectangle(x, y, tile, tile,
-                          dark ? (Color){ 104, 168, 80, 255 } : (Color){ 116, 180, 88, 255 });
+
+            DrawRectangle(x, y, tile, tile, dark ? (Color){ 104, 168, 80, 255 } : (Color){ 116, 180, 88, 255 });
         }
     }
 }
@@ -512,20 +556,23 @@ static void draw_tag_list(const game_t *const game, const plib_aseprite_t *const
 {
     const int x = SCREEN_WIDTH - 230;
     const int line = 15;
+
     DrawRectangle(x - 10, 8, 232, 22 + doc->tag_count * line, Fade(BLACK, 0.45f));
     plib_draw_text_shadowed("Tags (Q / E)", x, 14, 10, RAYWHITE, 1, BLACK);
+
     for (int i = 0; i < doc->tag_count; ++i)
     {
         const plib_aseprite_tag_t *const tag = &doc->tags[i];
         const bool current = i == game->anim.tag;
         const int y = 30 + i * line;
+
         if (current)
         {
             DrawRectangle(x - 6, y - 2, 222, line, Fade(GOLD, 0.35f));
         }
+
         DrawRectangle(x - 4, y + 2, 6, 6, tag->color);
-        plib_draw_text_shadowed(TextFormat("%-22s %3d-%3d", tag->name, tag->from, tag->to), x + 8,
-                              y, 10, current ? GOLD : RAYWHITE, 1, BLACK);
+        plib_draw_text_shadowed(TextFormat("%-22s %3d-%3d", tag->name, tag->from, tag->to), x + 8, y, 10, current ? GOLD : RAYWHITE, 1, BLACK);
     }
 }
 
@@ -534,16 +581,11 @@ static void draw_hud(const game_t *const game)
     const body_t *const body = &game->bodies[game->view];
     const plib_aseprite_t *const doc = &body->sprite.doc;
     const plib_aseprite_anim_t *const anim = &game->anim;
-    const char *const tag_name =
-        anim->tag != PLIB_ASEPRITE_NO_TAG ? doc->tags[anim->tag].name : "(all frames)";
+    const char *const tag_name = anim->tag != PLIB_ASEPRITE_NO_TAG ? doc->tags[anim->tag].name : "(all frames)";
 
     DrawRectangle(8, 8, 470, 132, Fade(BLACK, 0.45f));
-    plib_draw_text_shadowed(game->view == VIEW_BATTLE ? "BATTLE  battle_mercia.ase"
-                                                    : "MAP  map_mercia.ase",
-                          18, 16, 20, GOLD, 2, BLACK);
-    plib_draw_text_shadowed(TextFormat("tag  %s   frame %d (%d..%d)   %d ms", tag_name, anim->frame,
-                                     anim->from, anim->to, doc->frames[anim->frame].duration_ms),
-                          18, 44, 10, RAYWHITE, 1, BLACK);
+    plib_draw_text_shadowed(game->view == VIEW_BATTLE ? "BATTLE  battle_mercia.ase" : "MAP  map_mercia.ase", 18, 16, 20, GOLD, 2, BLACK);
+    plib_draw_text_shadowed(TextFormat("tag  %s   frame %d (%d..%d)   %d ms", tag_name, anim->frame, anim->from, anim->to, doc->frames[anim->frame].duration_ms), 18, 44, 10, RAYWHITE, 1, BLACK);
     char repeat[32];
     snprintf(repeat, sizeof(repeat), anim->repeat > 0 ? " of %d" : " (loop)", anim->repeat);
     plib_draw_text_shadowed(TextFormat("pass %d%s   speed x%.3g%s%s%s", anim->pass, repeat,
@@ -551,7 +593,9 @@ static void draw_hud(const game_t *const game)
                                      game->view == VIEW_BATTLE ? "   outfit " : "",
                                      game->view == VIEW_BATTLE ? outfit_names[game->outfit] : ""),
                           18, 60, 10, RAYWHITE, 1, BLACK);
+
     const float progress = plib_aseprite_anim_progress(anim, doc);
+
     DrawRectangle(18, 78, 450, 8, Fade(RAYWHITE, 0.25f));
     DrawRectangle(18, 78, (int)(450 * progress), 8, GOLD);
 
@@ -561,13 +605,14 @@ static void draw_hud(const game_t *const game)
               "C outfit  G dance  Q/E preview tags  P pause  [ ] speed  Tab map view"
             : "Arrows/WASD run  H hit  G groove  K die  R revive\n"
               "Q/E preview tags  P pause  [ ] speed  Tab battle view";
+
     plib_draw_text_shadowed(help, 18, 98, 10, RAYWHITE, 1, BLACK);
 
     if (game->status_time > 0.0f)
     {
-        plib_draw_text_centered(game->status, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 40, 20, RAYWHITE, 2,
-                              BLACK);
+        plib_draw_text_centered(game->status, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 40, 20, RAYWHITE, 2, BLACK);
     }
+
     draw_tag_list(game, doc);
 }
 
@@ -575,23 +620,27 @@ static void draw(const game_t *const game)
 {
     BeginDrawing();
     ClearBackground(BLACK);
+
     const body_t *const body = &game->bodies[game->view];
+
     if (!body->loaded)
     {
         plib_draw_text_shadowed(body->error, 20, 20, 20, RED, 2, BLACK);
-        plib_draw_text_shadowed("Pass the folder with battle_mercia.ase and map_mercia.ase as the "
-                              "first argument.", 20, 50, 20, RAYWHITE, 2, BLACK);
+        plib_draw_text_shadowed("Pass the folder with battle_mercia.ase and map_mercia.ase as the first argument.", 20, 50, 20, RAYWHITE, 2, BLACK);
         EndDrawing();
         return;
     }
+
     draw_background(game);
+
     const Vector2 position = game->position[game->view];
+
     if (game->view == VIEW_MAP)
     {
         DrawEllipse((int)position.x, (int)position.y, 26.0f, 9.0f, Fade(BLACK, 0.25f));
     }
-    plib_aseprite_sprite_draw(&body->sprite, game->anim.frame, position, body->pivot, body->scale,
-                            game->facing_left, WHITE);
+
+    plib_aseprite_sprite_draw(&body->sprite, game->anim.frame, position, body->pivot, body->scale, game->facing_left, WHITE);
     draw_hud(game);
     EndDrawing();
 }
@@ -645,6 +694,7 @@ static void scripted_input(game_t *const game, const int step)
 {
     plib_input_frame_t frame;
     memset(&frame, 0, sizeof(frame));
+
     for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); ++i)
     {
         if (step >= script[i].start && step < script[i].start + script[i].length)
@@ -658,6 +708,7 @@ static void scripted_input(game_t *const game, const int step)
             }
         }
     }
+
     plib_input_apply(&game->input, &input_config, &frame);
 }
 
@@ -668,7 +719,9 @@ int main(int argc, char **argv)
     char capture_dir[512];
     plib_devtools_args_t args;
     plib_devtools_parse_args(argc, argv, NULL, capture_dir, sizeof(capture_dir), &args);
+
     const char *folder = PLIB_MERCIA_DIR;
+
     for (int i = 1; i < argc; ++i)
     {
         if (strcmp(argv[i], "--capture") == 0)
@@ -680,6 +733,7 @@ int main(int argc, char **argv)
             folder = argv[i];
         }
     }
+
     const bool capturing = args.mode == PLIB_DEVTOOLS_MODE_CAPTURE;
 
     SetConfigFlags(FLAG_VSYNC_HINT);
@@ -690,13 +744,16 @@ int main(int argc, char **argv)
     memset(&game, 0, sizeof(game));
     load_body(&game.bodies[VIEW_BATTLE], folder, "battle_mercia.ase", BATTLE_SCALE);
     load_body(&game.bodies[VIEW_MAP], folder, "map_mercia.ase", MAP_SCALE);
+
     game.speed = 1.0f;
     game.position[VIEW_BATTLE] = (Vector2){ SCREEN_WIDTH * 0.4f, BATTLE_GROUND_Y };
     game.position[VIEW_MAP] = (Vector2){ SCREEN_WIDTH * 0.45f, SCREEN_HEIGHT * 0.65f };
+
     if (!game.bodies[VIEW_BATTLE].loaded && game.bodies[VIEW_MAP].loaded)
     {
         game.view = VIEW_MAP;
     }
+
     if (game.bodies[game.view].loaded)
     {
         revive(&game);
@@ -705,23 +762,29 @@ int main(int argc, char **argv)
     int step = 0;
     size_t next_shot = 0;
     const size_t shot_count = sizeof(shots) / sizeof(shots[0]);
+
     while (!WindowShouldClose())
     {
         float dt = GetFrameTime();
+
         if (capturing)
         {
             scripted_input(&game, step);
+
             dt = CAPTURE_STEP;
         }
         else
         {
             plib_input_poll(&game.input, &input_config);
+
             dt = dt > 0.1f ? 0.1f : dt;
         }
+
         if (game.bodies[game.view].loaded)
         {
             update(&game, dt);
         }
+
         plib_input_end_step(&game.input);
         draw(&game);
 
@@ -729,15 +792,17 @@ int main(int argc, char **argv)
         {
             if (next_shot < shot_count && step == shots[next_shot].step)
             {
-                plib_devtools_save_png(LoadImageFromScreen(), capture_dir, shots[next_shot].name,
-                                     false);
+                plib_devtools_save_png(LoadImageFromScreen(), capture_dir, shots[next_shot].name, false);
+
                 next_shot += 1;
             }
+
             if (next_shot >= shot_count || !game.bodies[game.view].loaded)
             {
                 break;
             }
         }
+
         step += 1;
     }
 
@@ -748,6 +813,7 @@ int main(int argc, char **argv)
             plib_aseprite_sprite_unload(&game.bodies[i].sprite);
         }
     }
+
     CloseWindow();
     return 0;
 }

@@ -38,54 +38,50 @@ void plib_write_bytes(plib_writer_t *const writer, const void *const bytes, cons
     {
         return;
     }
+
     if (writer->size + count > writer->capacity)
     {
         writer->overflow = true;
         return;
     }
+
     memcpy(writer->data + writer->size, bytes, (size_t)count);
+
     writer->size += count;
 }
 
 void plib_write_u8(plib_writer_t *const writer, const unsigned int value)
 {
     const unsigned char byte = (unsigned char)(value & 0xFFu);
+
     plib_write_bytes(writer, &byte, 1);
 }
 
 void plib_write_u16(plib_writer_t *const writer, const unsigned int value)
 {
-    const unsigned char bytes[2] =
-    {
-        (unsigned char)(value & 0xFFu),
-                                     (unsigned char)((value >> 8) & 0xFFu)
-                                     }
-                                     ;
+    const unsigned char bytes[2] = { (unsigned char)(value & 0xFFu), (unsigned char)((value >> 8) & 0xFFu) };
+
     plib_write_bytes(writer, bytes, 2);
 }
 
 void plib_write_u32(plib_writer_t *const writer, const unsigned int value)
 {
-    const unsigned char bytes[4] =
-    {
-        (unsigned char)(value & 0xFFu),
-                                     (unsigned char)((value >> 8) & 0xFFu),
-                                     (unsigned char)((value >> 16) & 0xFFu),
-                                     (unsigned char)((value >> 24) & 0xFFu)
-                                     }
-                                     ;
+    const unsigned char bytes[4] = { (unsigned char)(value & 0xFFu), (unsigned char)((value >> 8) & 0xFFu), (unsigned char)((value >> 16) & 0xFFu), (unsigned char)((value >> 24) & 0xFFu) };
+
     plib_write_bytes(writer, bytes, 4);
 }
 
 void plib_write_i8(plib_writer_t *const writer, const int value)
 {
     const int clamped = value < -128 ? -128 : (value > 127 ? 127 : value);
+
     plib_write_u8(writer, (unsigned int)(clamped & 0xFF));
 }
 
 void plib_write_i16(plib_writer_t *const writer, const int value)
 {
     const int clamped = value < -32768 ? -32768 : (value > 32767 ? 32767 : value);
+
     plib_write_u16(writer, (unsigned int)(clamped & 0xFFFF));
 }
 
@@ -99,22 +95,26 @@ void plib_write_f32(plib_writer_t *const writer, const float value)
 void plib_write_unit(plib_writer_t *const writer, const float value, const float max_value)
 {
     const float t = max_value > 0.0f ? value / max_value : 0.0f;
+
     plib_write_u8(writer, (unsigned int)(clampf(t, 0.0f, 1.0f) * PLIB_PACKET_UNIT_STEPS + 0.5f));
 }
 
 void plib_write_signed(plib_writer_t *const writer, const float value, const float max_value)
 {
     const float t = max_value > 0.0f ? value / max_value : 0.0f;
+
     plib_write_i8(writer, (int)lroundf(clampf(t, -1.0f, 1.0f) * PLIB_PACKET_SIGNED_STEPS));
 }
 
 void plib_write_angle(plib_writer_t *const writer, const float radians)
 {
     float t = fmodf(radians, PLIB_PACKET_FULL_TURN);
+
     if (t < 0.0f)
     {
         t += PLIB_PACKET_FULL_TURN;
     }
+
     plib_write_u16(writer, (unsigned int)(t / PLIB_PACKET_FULL_TURN * PLIB_PACKET_ANGLE_STEPS + 0.5f));
 }
 
@@ -134,11 +134,8 @@ void plib_write_vec3_fixed(plib_writer_t *const writer, const Vector3 value, con
 
 void plib_write_color(plib_writer_t *const writer, const Color color)
 {
-    const unsigned char bytes[4] =
-    {
-        color.r, color.g, color.b, color.a
-    }
-    ;
+    const unsigned char bytes[4] = { color.r, color.g, color.b, color.a };
+
     plib_write_bytes(writer, bytes, 4);
 }
 
@@ -147,6 +144,7 @@ void plib_write_string(plib_writer_t *const writer, const char *const text, cons
     const int limit = max_length < PLIB_PACKET_MAX_STRING ? max_length : PLIB_PACKET_MAX_STRING;
     const size_t length = text != NULL ? strlen(text) : 0u;
     const int count = length > (size_t)limit ? limit : (int)length;
+
     plib_write_u8(writer, (unsigned int)count);
     plib_write_bytes(writer, text, count);
 }
@@ -171,6 +169,7 @@ const unsigned char *plib_read_take(plib_reader_t *const reader, const int count
         reader->at = reader->size;
         return NULL;
     }
+
     const unsigned char *const at = reader->data + reader->at;
     reader->at += count;
     return at;
@@ -191,9 +190,7 @@ unsigned int plib_read_u16(plib_reader_t *const reader)
 unsigned int plib_read_u32(plib_reader_t *const reader)
 {
     const unsigned char *const b = plib_read_take(reader, 4);
-    return b != NULL ? (unsigned int)b[0] | ((unsigned int)b[1] << 8) | ((unsigned int)b[2] << 16) |
-                           ((unsigned int)b[3] << 24)
-                     : 0u;
+    return b != NULL ? (unsigned int)b[0] | ((unsigned int)b[1] << 8) | ((unsigned int)b[2] << 16) | ((unsigned int)b[3] << 24) : 0u;
 }
 
 int plib_read_i8(plib_reader_t *const reader)
@@ -264,10 +261,12 @@ void plib_read_string(plib_reader_t *const reader, char *const out, const int ou
     const int length = (int)plib_read_u8(reader);
     const unsigned char *const bytes = plib_read_take(reader, length);
     const int copy = bytes == NULL ? 0 : (length < out_size - 1 ? length : out_size - 1);
+
     if (copy > 0)
     {
         memcpy(out, bytes, (size_t)copy);
     }
+
     if (out_size > 0)
     {
         out[copy] = '\0';
@@ -287,18 +286,18 @@ static void start_datagram(plib_batch_t *const batch)
 void plib_batch_begin(plib_batch_t *const batch, const void *const header, const int header_size,
                     const int capacity, const plib_batch_send_fn send, void *const user)
 {
-    batch->header_size = header_size<0 ? 0 : header_size>(int) sizeof(batch->header)
-                             ? (int)sizeof(batch->header)
-                             : header_size;
+    batch->header_size = header_size < 0 ? 0 : header_size > (int)sizeof(batch->header) ? (int)sizeof(batch->header) : header_size;
+
     if (batch->header_size > 0)
     {
         memcpy(batch->header, header, (size_t)batch->header_size);
     }
-    batch->capacity =
-        capacity > PLIB_PACKET_MAX_DATAGRAM || capacity <= 0 ? PLIB_PACKET_MAX_DATAGRAM : capacity;
+
+    batch->capacity = capacity > PLIB_PACKET_MAX_DATAGRAM || capacity <= 0 ? PLIB_PACKET_MAX_DATAGRAM : capacity;
     batch->send = send;
     batch->user = user;
     batch->datagrams = 0;
+
     start_datagram(batch);
 }
 
@@ -308,12 +307,16 @@ void plib_batch_flush(plib_batch_t *const batch)
     {
         return; /* header only */
     }
+
     plib_write_u8(&batch->packet, PLIB_PACKET_END);
+
     if (!batch->packet.overflow && batch->send != NULL)
     {
         batch->send(batch->packet.data, batch->packet.size, batch->user);
     }
+
     batch->datagrams += 1;
+
     start_datagram(batch);
 }
 
@@ -323,10 +326,12 @@ void plib_batch_add(plib_batch_t *const batch, const plib_writer_t *const chunk)
     {
         return;
     }
+
     if (batch->packet.size + chunk->size + 1 > batch->capacity)
     {
         plib_batch_flush(batch);
     }
+
     plib_write_bytes(&batch->packet, chunk->data, chunk->size);
 }
 
@@ -342,6 +347,7 @@ int plib_batch_max_chunk(const plib_batch_t *const batch)
 void plib_reliable_outbox_init(plib_reliable_outbox_t *const outbox)
 {
     memset(outbox, 0, sizeof(*outbox));
+
     outbox->next_id = 1u;
     outbox->acked_id = 0u;
 }
@@ -354,15 +360,17 @@ bool plib_reliable_push(plib_reliable_outbox_t *const outbox, const unsigned int
     {
         return false;
     }
-    plib_reliable_message_t *const message =
-        &outbox->messages[outbox->next_id % PLIB_RELIABLE_CAPACITY];
+
+    plib_reliable_message_t *const message = &outbox->messages[outbox->next_id % PLIB_RELIABLE_CAPACITY];
     message->id = outbox->next_id;
     message->kind = (unsigned char)kind;
     message->length = length;
+
     if (length > 0)
     {
         memcpy(message->data, data, (size_t)length);
     }
+
     outbox->next_id += 1u;
     return true;
 }
@@ -379,15 +387,18 @@ int plib_reliable_pending(const plib_reliable_outbox_t *const outbox,
                         const plib_reliable_message_t **const out, const int max_out)
 {
     int count = 0;
+
     for (unsigned int id = outbox->acked_id + 1u; id < outbox->next_id && count < max_out; ++id)
     {
         const plib_reliable_message_t *const message = &outbox->messages[id % PLIB_RELIABLE_CAPACITY];
+
         if (message->id == id)
         {
             out[count] = message;
             ++count;
         }
     }
+
     return count;
 }
 
@@ -402,6 +413,7 @@ bool plib_reliable_accept(plib_reliable_inbox_t *const inbox, const unsigned int
     {
         return false;
     }
+
     inbox->done_id = id;
     return true;
 }

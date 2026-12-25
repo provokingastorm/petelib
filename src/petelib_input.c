@@ -27,21 +27,25 @@ static bool binding_down(const plib_input_binding_t *const binding, bool *const 
             return true;
         }
     }
+
     for (int gamepad = 0; gamepad < PLIB_INPUT_MAX_GAMEPADS; ++gamepad)
     {
         if (!IsGamepadAvailable(gamepad))
         {
             continue;
         }
+
         for (int slot = 0; slot < PLIB_INPUT_MAX_PAD_BUTTONS; ++slot)
         {
             const int pad_button = binding->pad_buttons[slot];
+
             if (pad_button != GAMEPAD_BUTTON_UNKNOWN && IsGamepadButtonDown(gamepad, pad_button))
             {
                 *from_pad = true;
                 return true;
             }
         }
+
         if (binding->pad_axis_threshold > 0.0f &&
             GetGamepadAxisMovement(gamepad, binding->pad_axis) > binding->pad_axis_threshold)
         {
@@ -49,44 +53,48 @@ static bool binding_down(const plib_input_binding_t *const binding, bool *const 
             return true;
         }
     }
+
     return false;
 }
 
 /** @brief Strongest left stick deflection across connected pads, per axis. */
 static Vector2 read_stick(const float deadzone)
 {
-    Vector2 best =
-    {
-        0.0f, 0.0f
-    }
-    ;
+    Vector2 best = { 0.0f, 0.0f };
+
     for (int gamepad = 0; gamepad < PLIB_INPUT_MAX_GAMEPADS; ++gamepad)
     {
         if (!IsGamepadAvailable(gamepad))
         {
             continue;
         }
+
         const float x = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_X);
         const float y = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_Y);
+
         if (fabsf(x) > deadzone && fabsf(x) > fabsf(best.x))
         {
             best.x = x;
         }
+
         if (fabsf(y) > deadzone && fabsf(y) > fabsf(best.y))
         {
             best.y = y;
         }
     }
+
     return best;
 }
 
 void plib_input_read_devices(const plib_input_config_t *const config, plib_input_frame_t *const frame)
 {
     memset(frame, 0, sizeof(*frame));
+
     for (int button = 0; button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS; ++button)
     {
         frame->down[button] = binding_down(&config->bindings[button], &frame->from_pad[button]);
     }
+
     frame->stick = read_stick(config->stick_deadzone);
 }
 
@@ -113,31 +121,31 @@ void plib_input_apply(plib_input_t *const input, const plib_input_config_t *cons
 {
     bool from_pad = false;
     bool any_keyboard = false;
+
     for (int button = 0; button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS; ++button)
     {
         const bool down = frame->down[button];
+
         if (down && !input->held[button])
         {
             input->pressed[button] = true;
         }
+
         input->held[button] = down;
         from_pad = from_pad || (down && frame->from_pad[button]);
         any_keyboard = any_keyboard || (down && !frame->from_pad[button]);
     }
 
     /* The direction buttons, replaced per axis by a deflected stick. */
-    Vector2 move =
-    {
-        held_axis(input, config, config->left, config->right),
-                     held_axis(input, config, config->up, config->down)
-                     }
-                     ;
+    Vector2 move = { held_axis(input, config, config->left, config->right), held_axis(input, config, config->up, config->down) };
     const Vector2 stick = frame->stick;
+
     if (stick.x != 0.0f)
     {
         move.x = stick.x;
         from_pad = true;
     }
+
     if (stick.y != 0.0f)
     {
         move.y = stick.y;
@@ -145,12 +153,14 @@ void plib_input_apply(plib_input_t *const input, const plib_input_config_t *cons
     }
 
     const float t = config->stick_menu_threshold;
+
     flick(input, config, config->left, stick.x < -t, input->move.x < -t);
     flick(input, config, config->right, stick.x > t, input->move.x > t);
     flick(input, config, config->up, stick.y < -t, input->move.y < -t);
     flick(input, config, config->down, stick.y > t, input->move.y > t);
 
     input->move = move;
+
     if (from_pad)
     {
         input->using_gamepad = true;

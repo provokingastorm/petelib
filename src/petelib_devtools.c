@@ -12,12 +12,15 @@ void plib_devtools_parse_args(const int argc, char *const argv[], const char *co
     {
         return;
     }
+
     out->mode = PLIB_DEVTOOLS_MODE_NONE;
     out->verify_target = -1;
+
     if (folder != NULL && folder_size > 0)
     {
         folder[0] = '\0';
     }
+
     for (int index = 1; argv != NULL && index < argc; ++index)
     {
         if (strcmp(argv[index], "--verify") == 0)
@@ -33,6 +36,7 @@ void plib_devtools_parse_args(const int argc, char *const argv[], const char *co
         else if (strcmp(argv[index], "--capture") == 0 && index + 1 < argc)
         {
             out->mode = PLIB_DEVTOOLS_MODE_CAPTURE;
+
             if (folder != NULL && folder_size > 0)
             {
                 snprintf(folder, folder_size, "%s", argv[++index]);
@@ -49,6 +53,7 @@ bool plib_devtools_save_png(Image image, const char *const directory, const char
                           const bool flip_vertical)
 {
     char path[1024];
+
     if (image.data == NULL || directory == NULL || name == NULL || directory[0] == '\0' ||
         name[0] == '\0')
     {
@@ -56,19 +61,25 @@ bool plib_devtools_save_png(Image image, const char *const directory, const char
         {
             UnloadImage(image);
         }
+
         return false;
     }
+
     const int length = snprintf(path, sizeof(path), "%s/%s.png", directory, name);
+
     if (length < 0 || (size_t)length >= sizeof(path))
     {
         UnloadImage(image);
         return false;
     }
+
     if (flip_vertical)
     {
         ImageFlipVertical(&image);
     }
+
     const bool saved = ExportImage(image, path);
+
     UnloadImage(image);
     return saved;
 }

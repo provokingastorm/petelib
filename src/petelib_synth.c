@@ -49,21 +49,27 @@ static float envelope_at(const plib_synth_voice_t *const voice, const float t)
     {
         return t / voice->attack;
     }
+
     if (voice->envelope == PLIB_SYNTH_ENVELOPE_HOLD)
     {
         const float release_start = voice->duration * 0.75f;
+
         if (t < release_start)
         {
             return 1.0f;
         }
+
         const float release = 1.0f - (t - release_start) / (voice->duration - release_start);
         return release > 0.0f ? release : 0.0f;
     }
+
     const float decay = 1.0f - (t - voice->attack) / (voice->duration - voice->attack);
+
     if (decay <= 0.0f)
     {
         return 0.0f;
     }
+
     const float curve = voice->curve > 0.0f ? voice->curve : 2.0f;
     return powf(decay, curve);
 }
@@ -88,78 +94,84 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
     for (int i = 0; i < length; ++i)
     {
         int index = first + i;
+
         if (index < 0)
         {
             continue;
         }
+
         if (index >= sample_count)
         {
             if (!wrap)
             {
                 break;
             }
+
             index %= sample_count;
         }
+
         const float t = (float)i / (float)sample_rate;
         const float progress = t / voice->duration;
 
         float frequency = voice->frequency_start;
+
         if (sweeps)
         {
             frequency *= powf(voice->frequency_end / voice->frequency_start, progress);
         }
+
         if (voice->arp_count > 0 && voice->arp_step_seconds > 0.0f)
         {
             int step = (int)(t / voice->arp_step_seconds);
             step = step >= voice->arp_count ? voice->arp_count - 1 : step;
             frequency *= voice->arp_ratios[step];
         }
+
         if (voice->vibrato_depth > 0.0f)
         {
-            frequency *=
-                1.0f + voice->vibrato_depth * sinf(PLIB_SYNTH_TWO_PI * voice->vibrato_rate * t);
+            frequency *= 1.0f + voice->vibrato_depth * sinf(PLIB_SYNTH_TWO_PI * voice->vibrato_rate * t);
         }
 
         phase += frequency / (float)sample_rate;
         phase -= floorf(phase);
-        float sample = frequency > 0.0f || voice->oscillator == PLIB_SYNTH_OSCILLATOR_NOISE
-                           ? oscillate(voice->oscillator, phase)
-                           : 0.0f;
+        float sample = frequency > 0.0f || voice->oscillator == PLIB_SYNTH_OSCILLATOR_NOISE ? oscillate(voice->oscillator, phase) : 0.0f;
+
         if (filtered)
         {
             filtered_value += voice->lowpass * (sample - filtered_value);
             sample = filtered_value;
         }
+
         buffer[index] += sample * envelope_at(voice, t) * voice->volume;
     }
 }
 
 Wave plib_synth_make_wave(const float *const buffer, const int sample_count, const int sample_rate)
 {
-    Wave wave =
-    {
-        0
-    }
-    ;
+    Wave wave = { 0 };
+
     if (buffer == NULL || sample_count <= 0 || sample_rate <= 0)
     {
         return wave;
     }
+
     wave.frameCount = (unsigned int)sample_count;
     wave.sampleRate = sample_rate;
     wave.sampleSize = 16;
     wave.channels = 1;
-    short *const samples =
-        (short *)MemAlloc((unsigned int)sample_count * (unsigned int)sizeof(short));
+    short *const samples = (short *)MemAlloc((unsigned int)sample_count * (unsigned int)sizeof(short));
+
     if (samples == NULL)
     {
         wave.frameCount = 0;
         return wave;
     }
+
     for (int i = 0; i < sample_count; ++i)
     {
         samples[i] = (short)(tanhf(buffer[i]) * 32000.0f);
     }
+
     wave.data = samples;
     return wave;
 }

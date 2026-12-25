@@ -13,33 +13,23 @@
 
 Vector2 plib_vector2_from_angle(const float angle_radians)
 {
-    return (Vector2)
-    {
-        cosf(angle_radians), sinf(angle_radians)
-    }
-    ;
+    return (Vector2){ cosf(angle_radians), sinf(angle_radians) };
 }
 
 Vector2 plib_vector2_perpendicular(const Vector2 direction)
 {
-    return (Vector2)
-    {
-        -direction.y, direction.x
-    }
-    ;
+    return (Vector2){ -direction.y, direction.x };
 }
 
 Vector2 plib_vector2_safe_normalize(const Vector2 vector)
 {
     const float length = Vector2Length(vector);
+
     if (length < PLIB_SMALL_LENGTH_EPSILON)
     {
-        return (Vector2)
-        {
-            0.0f, 0.0f
-        }
-        ;
+        return (Vector2){ 0.0f, 0.0f };
     }
+
     return Vector2Scale(vector, 1.0f / length);
 }
 
@@ -52,8 +42,7 @@ Vector2 plib_decay_velocity(const Vector2 velocity, const float decay_per_second
 
 float plib_random_float_range(const float min_value, const float max_value)
 {
-    const float fraction =
-        (float)GetRandomValue(0, PLIB_RANDOM_RESOLUTION) / (float)PLIB_RANDOM_RESOLUTION;
+    const float fraction = (float)GetRandomValue(0, PLIB_RANDOM_RESOLUTION) / (float)PLIB_RANDOM_RESOLUTION;
     return min_value + fraction * (max_value - min_value);
 }
 

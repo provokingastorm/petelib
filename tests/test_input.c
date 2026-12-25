@@ -26,8 +26,7 @@ enum
     BUTTON_UP,
     BUTTON_DOWN,
     BUTTON_COUNT
-}
-;
+};
 
 static const plib_input_binding_t bindings[BUTTON_COUNT] =
 {
@@ -69,8 +68,7 @@ static const plib_input_binding_t bindings[BUTTON_COUNT] =
         }
     }
     ,
-}
-;
+};
 
 static const plib_input_config_t config =
 {
@@ -82,17 +80,18 @@ static const plib_input_config_t config =
     .down = BUTTON_DOWN,
     .stick_deadzone = 0.25f,
     .stick_menu_threshold = 0.6f,
-}
-;
+};
 
 static plib_input_frame_t keys(const int button)
 {
     plib_input_frame_t frame;
     memset(&frame, 0, sizeof(frame));
+
     if (button >= 0)
     {
         frame.down[button] = true;
     }
+
     return frame;
 }
 
@@ -106,11 +105,7 @@ static plib_input_frame_t pad_button(const int button)
 static plib_input_frame_t stick(const float x, const float y)
 {
     plib_input_frame_t frame = keys(-1);
-    frame.stick = (Vector2)
-    {
-        x, y
-    }
-    ;
+    frame.stick = (Vector2){ x, y };
     return frame;
 }
 
@@ -119,6 +114,7 @@ static void test_presses_latch(void)
 {
     plib_input_t input;
     memset(&input, 0, sizeof(input));
+
     const plib_input_frame_t jump = keys(BUTTON_JUMP);
     const plib_input_frame_t nothing = keys(-1);
 
@@ -150,20 +146,20 @@ static void test_move(void)
 {
     plib_input_t input;
     memset(&input, 0, sizeof(input));
+
     plib_input_frame_t frame = keys(BUTTON_LEFT);
     frame.down[BUTTON_DOWN] = true;
+
     plib_input_apply(&input, &config, &frame);
     CHECK(input.move.x == -1.0f && input.move.y == 1.0f);
 
     frame.down[BUTTON_RIGHT] = true; /* left + right cancel  */
+
     plib_input_apply(&input, &config, &frame);
     CHECK(input.move.x == 0.0f && input.move.y == 1.0f);
 
-    frame.stick = (Vector2)
-    {
-        0.4f, 0.0f
-    }
-    ; /* stick x wins, y kept */
+    frame.stick = (Vector2){ 0.4f, 0.0f }; /* stick x wins, y kept */
+
     plib_input_apply(&input, &config, &frame);
     CHECK(input.move.x == 0.4f && input.move.y == 1.0f);
 }
@@ -173,6 +169,7 @@ static void test_stick_flicks(void)
 {
     plib_input_t input;
     memset(&input, 0, sizeof(input));
+
     const plib_input_frame_t half = stick(0.5f, 0.0f);
     const plib_input_frame_t full = stick(0.9f, 0.0f);
     const plib_input_frame_t up = stick(0.0f, -0.9f);
@@ -194,6 +191,7 @@ static void test_device_tracking(void)
 {
     plib_input_t input;
     memset(&input, 0, sizeof(input));
+
     const plib_input_frame_t pad_jump = pad_button(BUTTON_JUMP);
     const plib_input_frame_t key_jump = keys(BUTTON_JUMP);
     const plib_input_frame_t nothing = keys(-1);
@@ -221,12 +219,13 @@ static void test_no_directions(void)
         .up = PLIB_INPUT_NO_BUTTON,
         .down = PLIB_INPUT_NO_BUTTON,
         .stick_menu_threshold = 0.6f,
-    }
-    ;
+    };
     plib_input_t input;
     memset(&input, 0, sizeof(input));
+
     plib_input_frame_t frame = stick(-0.9f, 0.0f);
     frame.down[BUTTON_LEFT] = true; /* outside button_count */
+
     plib_input_apply(&input, &bare, &frame);
     CHECK(input.move.x == -0.9f);
     CHECK(!input.held[BUTTON_LEFT] && !input.pressed[BUTTON_LEFT]);

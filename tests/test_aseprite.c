@@ -45,13 +45,16 @@ static void put_bytes(buffer_t *const b, const void *const bytes, const size_t c
         b->capacity = (b->size + count) * 2 + 256;
         b->data = (unsigned char *)realloc(b->data, b->capacity);
     }
+
     memcpy(b->data + b->size, bytes, count);
+
     b->size += count;
 }
 
 static void put8(buffer_t *const b, const unsigned int v)
 {
     const unsigned char byte = (unsigned char)v;
+
     put_bytes(b, &byte, 1);
 }
 
@@ -115,6 +118,7 @@ static void begin_frame(buffer_t *const b, const int duration)
 {
     b->frame_start = b->size;
     b->frame_chunks = 0;
+
     put32(b, 0);
     put16(b, 0xF1FA);
     put16(b, 0);
@@ -126,15 +130,19 @@ static void begin_frame(buffer_t *const b, const int duration)
 static void end_frame(buffer_t *const b)
 {
     patch32(b, b->frame_start, (unsigned int)(b->size - b->frame_start));
+
     b->data[b->frame_start + 6] = (unsigned char)b->frame_chunks;
+
     patch32(b, b->frame_start + 12, (unsigned int)b->frame_chunks);
 }
 
 static size_t begin_chunk(buffer_t *const b, const unsigned int type)
 {
     const size_t at = b->size;
+
     put32(b, 0);
     put16(b, type);
+
     b->frame_chunks += 1;
     return at;
 }
@@ -154,6 +162,7 @@ static void put_layer(buffer_t *const b, const char *const name, const unsigned 
                       const unsigned int opacity)
 {
     const size_t at = begin_chunk(b, 0x2004);
+
     put16(b, flags);
     put16(b, type);
     put16(b, child_level);
@@ -163,10 +172,12 @@ static void put_layer(buffer_t *const b, const char *const name, const unsigned 
     put8(b, opacity);
     put_zeros(b, 3);
     put_string(b, name);
+
     if (type == 2)
     {
         put32(b, 0); /* tileset 0 */
     }
+
     end_chunk(b, at);
 }
 
@@ -187,6 +198,7 @@ static void put_raw_cel(buffer_t *const b, const int layer, const int x, const i
                         const unsigned char *const pixels, const size_t pixel_bytes)
 {
     const size_t at = begin_chunk(b, 0x2005);
+
     put_cel_header(b, layer, x, y, opacity, 0, z_index);
     put16(b, (unsigned int)width);
     put16(b, (unsigned int)height);
@@ -198,11 +210,13 @@ static unsigned int adler32(const unsigned char *const data, const size_t size)
 {
     unsigned int a = 1;
     unsigned int s = 0;
+
     for (size_t i = 0; i < size; ++i)
     {
         a = (a + data[i]) % 65521u;
         s = (s + a) % 65521u;
     }
+
     return (s << 16) | a;
 }
 
@@ -215,7 +229,9 @@ static void put_zlib_stored(buffer_t *const b, const unsigned char *const data, 
     put16(b, (unsigned int)size);
     put16(b, (unsigned int)(~size & 0xFFFF));
     put_bytes(b, data, size);
+
     const unsigned int check = adler32(data, size);
+
     put8(b, (check >> 24) & 0xFF);
     put8(b, (check >> 16) & 0xFF);
     put8(b, (check >> 8) & 0xFF);
@@ -225,6 +241,7 @@ static void put_zlib_stored(buffer_t *const b, const unsigned char *const data, 
 static void put_linked_cel(buffer_t *const b, const int layer, const int frame)
 {
     const size_t at = begin_chunk(b, 0x2005);
+
     put_cel_header(b, layer, 0, 0, 255, 1, 0);
     put16(b, (unsigned int)frame);
     end_chunk(b, at);
@@ -239,8 +256,10 @@ typedef struct test_tag_s
 static void put_tags(buffer_t *const b, const test_tag_t *const tags, const int count)
 {
     const size_t at = begin_chunk(b, 0x2018);
+
     put16(b, (unsigned int)count);
     put_zeros(b, 8);
+
     for (int i = 0; i < count; ++i)
     {
         put16(b, (unsigned int)tags[i].from);
@@ -254,16 +273,19 @@ static void put_tags(buffer_t *const b, const test_tag_t *const tags, const int 
         put8(b, 0);
         put_string(b, tags[i].name);
     }
+
     end_chunk(b, at);
 }
 
 static void put_palette(buffer_t *const b, const Color *const colors, const int count)
 {
     const size_t at = begin_chunk(b, 0x2019);
+
     put32(b, (unsigned int)count);
     put32(b, 0);
     put32(b, (unsigned int)(count - 1));
     put_zeros(b, 8);
+
     for (int i = 0; i < count; ++i)
     {
         put16(b, 0);
@@ -272,6 +294,7 @@ static void put_palette(buffer_t *const b, const Color *const colors, const int 
         put8(b, colors[i].b);
         put8(b, colors[i].a);
     }
+
     end_chunk(b, at);
 }
 
@@ -294,11 +317,12 @@ static bool pixel_is(const Image image, const int x, const int y, const int r, c
 {
     const unsigned char *const p = pixel_at(image, x, y);
     const bool ok = near(p[0], r) && near(p[1], g) && near(p[2], b) && near(p[3], a);
+
     if (!ok)
     {
-        printf("  pixel (%d,%d) is %d,%d,%d,%d, expected %d,%d,%d,%d\n", x, y, p[0], p[1], p[2],
-               p[3], r, g, b, a);
+        printf("  pixel (%d,%d) is %d,%d,%d,%d, expected %d,%d,%d,%d\n", x, y, p[0], p[1], p[2], p[3], r, g, b, a);
     }
+
     return ok;
 }
 
@@ -322,16 +346,11 @@ static bool pixel_is(const Image image, const int x, const int y, const int r, c
  */
 static void build_rgba_doc(buffer_t *const b)
 {
-    static const unsigned char fixed_huffman_blue_green[] =
-    {
-        0x78, 0xda, 0x63, 0x60, 0xf8, 0xff, 0x9f, 0xe1, 0x3f, 0xc3, 0x7f, 0x00, 0x0e, 0xf9, 0x03, 0xfd
-    };
-    static const unsigned char blue_green[8] =
-    {
-        0, 0, 255, 255, 0, 255, 0, 255
-    };
+    static const unsigned char fixed_huffman_blue_green[] = { 0x78, 0xda, 0x63, 0x60, 0xf8, 0xff, 0x9f, 0xe1, 0x3f, 0xc3, 0x7f, 0x00, 0x0e, 0xf9, 0x03, 0xfd };
+    static const unsigned char blue_green[8] = { 0, 0, 255, 255, 0, 255, 0, 255 };
     unsigned char red[4 * 2 * 4];
     unsigned char white[4 * 2 * 4];
+
     for (int i = 0; i < 8; ++i)
     {
         red[i * 4 + 0] = 255;
@@ -339,15 +358,10 @@ static void build_rgba_doc(buffer_t *const b)
         red[i * 4 + 2] = 0;
         red[i * 4 + 3] = 255;
     }
+
     memset(white, 255, sizeof(white));
-    static const test_tag_t tags[] =
-    {
-        { "all", 0, 2, 0, 0 },
-        { "back", 0, 2, 1, 0 },
-        { "bounce", 0, 2, 2, 2 },
-        { "once", 1, 1, 0, 1 },
-        { "bounce_back", 0, 2, 3, 0 },
-    };
+
+    static const test_tag_t tags[] = { { "all", 0, 2, 0, 0 }, { "back", 0, 2, 1, 0 }, { "bounce", 0, 2, 2, 2 }, { "once", 1, 1, 0, 1 }, { "bounce_back", 0, 2, 3, 0 } };
 
     write_header(b, 3, 4, 2, 32, 0);
 
@@ -361,6 +375,7 @@ static void build_rgba_doc(buffer_t *const b)
     put_raw_cel(b, 0, 0, 0, 255, 0, 4, 2, red, sizeof(red));
     {
         const size_t at = begin_chunk(b, 0x2005);
+
         put_cel_header(b, 1, 1, 0, 255, 2, 0);
         put16(b, 2);
         put16(b, 1);
@@ -372,6 +387,7 @@ static void build_rgba_doc(buffer_t *const b)
     {
         /* slice "feet": bounds (1,1,2,1), pivot (1,0) */
         const size_t at = begin_chunk(b, 0x2022);
+
         put32(b, 1);
         put32(b, 2);
         put32(b, 0);
@@ -391,6 +407,7 @@ static void build_rgba_doc(buffer_t *const b)
     put_linked_cel(b, 0, 0);
     {
         const size_t at = begin_chunk(b, 0x2005);
+
         put_cel_header(b, 1, -1, 1, 255, 2, 0);
         put16(b, 2);
         put16(b, 1);
@@ -436,13 +453,17 @@ static void test_rgba_document(void)
     CHECK(ase.tags[0].color.r == 10 && ase.tags[0].color.b == 30);
 
     const int feet = plib_aseprite_find_slice(&ase, "feet");
+
     CHECK(feet == 0);
+
     const plib_aseprite_slice_key_t *const key = plib_aseprite_slice_at(&ase, feet, 2);
+
     CHECK(key != NULL && key->bounds.x == 1.0f && key->bounds.width == 2.0f);
     CHECK(key != NULL && ase.slices[0].has_pivot && key->pivot.x == 1.0f);
 
     /* Frame 0: red, then blue / green at half opacity on (1,0) and (2,0). */
     Image image = plib_aseprite_frame_image(&ase, 0);
+
     CHECK(image.width == 4 && image.height == 2);
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 1, 0, 127, 0, 128, 255));
@@ -453,7 +474,9 @@ static void test_rgba_document(void)
     /* Frame 1: bg is linked; top is clipped on the left, so only green
      * lands, at (0,1). */
     CHECK(ase.frames[1].cel_count == 2);
+
     image = plib_aseprite_frame_image(&ase, 1);
+
     CHECK(pixel_is(image, 0, 1, 127, 128, 0, 255));
     CHECK(pixel_is(image, 1, 1, 255, 0, 0, 255));
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
@@ -461,6 +484,7 @@ static void test_rgba_document(void)
 
     /* Frame 2: z-index -1 puts top under the opaque bg. */
     image = plib_aseprite_frame_image(&ase, 2);
+
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 1, 0, 255, 0, 0, 255));
     UnloadImage(image);
@@ -468,26 +492,33 @@ static void test_rgba_document(void)
     /* Toggling a layer's eye changes what renders. */
     ase.layers[2].visible = true;
     image = plib_aseprite_frame_image(&ase, 0);
+
     CHECK(pixel_is(image, 0, 0, 255, 255, 255, 255));
     UnloadImage(image);
+
     ase.layers[2].visible = false;
 
     /* The atlas holds the same pixels as the single frames. */
     Image atlas = plib_aseprite_atlas_image(&ase, 2);
+
     CHECK(atlas.width == 2 * (4 + 2) && atlas.height == 2 * (2 + 2));
+
     for (int frame = 0; frame < ase.frame_count; ++frame)
     {
         image = plib_aseprite_frame_image(&ase, frame);
         const int ox = (frame % 2) * 6 + 1;
         const int oy = (frame / 2) * 4 + 1;
         bool same = true;
+
         for (int y = 0; y < 2; ++y)
         {
             same = same && memcmp(pixel_at(atlas, ox, oy + y), pixel_at(image, 0, y), 16) == 0;
         }
+
         CHECK(same);
         UnloadImage(image);
     }
+
     CHECK(pixel_at(atlas, 0, 0)[3] == 0); /* padding stays transparent */
     UnloadImage(atlas);
 
@@ -500,10 +531,8 @@ static void test_rgba_document(void)
 static void test_indexed_and_grayscale(void)
 {
     printf("indexed and grayscale\n");
-    static const Color palette[3] =
-    {
-        { 9, 9, 9, 255 }, { 255, 255, 0, 255 }, { 0, 255, 255, 255 }
-    };
+
+    static const Color palette[3] = { { 9, 9, 9, 255 }, { 255, 255, 0, 255 }, { 0, 255, 255, 255 } };
     buffer_t b;
     write_header(&b, 1, 2, 1, 8, 0);
     begin_frame(&b, 0); /* 0 falls back to the header speed */
@@ -513,6 +542,7 @@ static void test_indexed_and_grayscale(void)
     {
         static const unsigned char back[2] = { 0, 2 };
         static const unsigned char ink[2] = { 1, 0 };
+
         put_raw_cel(&b, 0, 0, 0, 255, 0, 2, 1, back, 2);
         put_raw_cel(&b, 1, 0, 0, 255, 0, 2, 1, ink, 2);
     }
@@ -523,12 +553,16 @@ static void test_indexed_and_grayscale(void)
     CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
     CHECK(ase.color_depth == 8 && ase.palette_count == 3);
     CHECK(ase.frames[0].duration_ms == 100);
+
     Image image = plib_aseprite_frame_image(&ase, 0);
+
     CHECK(pixel_is(image, 0, 0, 255, 255, 0, 255)); /* ink index 1             */
     CHECK(pixel_is(image, 1, 0, 0, 255, 255, 255)); /* ink index 0: see-through */
     UnloadImage(image);
+
     ase.layers[1].visible = false;
     image = plib_aseprite_frame_image(&ase, 0);
+
     CHECK(pixel_is(image, 0, 0, 9, 9, 9, 255)); /* index 0 opaque on background */
     UnloadImage(image);
     plib_aseprite_unload(&ase);
@@ -539,12 +573,15 @@ static void test_indexed_and_grayscale(void)
     put_layer(&b, "gray", 1, 0, 0, 255);
     {
         static const unsigned char value_alpha[2] = { 200, 255 };
+
         put_raw_cel(&b, 0, 0, 0, 255, 0, 1, 1, value_alpha, 2);
     }
     end_frame(&b);
     finish_file(&b);
     CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
+
     image = plib_aseprite_frame_image(&ase, 0);
+
     CHECK(pixel_is(image, 0, 0, 200, 200, 200, 255));
     UnloadImage(image);
     plib_aseprite_unload(&ase);
@@ -557,24 +594,20 @@ static void test_tilemap(void)
     /* Two 2x2 tiles: 0 empty, 1 = red green / blue white. */
     unsigned char tiles[2 * 2 * 2 * 4];
     memset(tiles, 0, sizeof(tiles));
-    static const unsigned char tile1[16] =
-    {
-        255, 0, 0, 255, 0, 255, 0, 255,
-        0, 0, 255, 255, 255, 255, 255, 255
-    };
+
+    static const unsigned char tile1[16] = { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255 };
+
     memcpy(tiles + 16, tile1, 16);
+
     const unsigned int x_flip = 0x20000000u;
-    const unsigned char map[8] =
-    {
-        1, 0, 0, 0,
-        1, 0, 0, (unsigned char)(x_flip >> 24)
-    };
+    const unsigned char map[8] = { 1, 0, 0, 0, 1, 0, 0, (unsigned char)(x_flip >> 24) };
 
     buffer_t b;
     write_header(&b, 1, 4, 2, 32, 0);
     begin_frame(&b, 100);
     {
         const size_t at = begin_chunk(&b, 0x2023);
+
         put32(&b, 0);
         put32(&b, 2);
         put32(&b, 2);
@@ -594,6 +627,7 @@ static void test_tilemap(void)
     put_layer(&b, "map", 1, 2, 0, 255);
     {
         const size_t at = begin_chunk(&b, 0x2005);
+
         put_cel_header(&b, 0, 0, 0, 255, 3, 0);
         put16(&b, 2);
         put16(&b, 1);
@@ -613,7 +647,9 @@ static void test_tilemap(void)
     CHECK(plib_aseprite_load_from_memory(&ase, b.data, b.size));
     CHECK(ase.tileset_count == 1 && ase.tilesets[0].tile_count == 2);
     CHECK(ase.layers[0].type == PLIB_ASEPRITE_LAYER_TILEMAP);
+
     Image image = plib_aseprite_frame_image(&ase, 0);
+
     CHECK(pixel_is(image, 0, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 1, 0, 0, 255, 0, 255));
     CHECK(pixel_is(image, 1, 1, 255, 255, 255, 255));
@@ -641,13 +677,18 @@ static void test_corrupt_input(void)
     CHECK(!plib_aseprite_load_from_memory(&ase, NULL, 0));
 
     unsigned char *const copy = (unsigned char *)malloc(b.size);
+
     memcpy(copy, b.data, b.size);
+
     copy[4] ^= 0xFF; /* header magic */
+
     CHECK(!plib_aseprite_load_from_memory(&ase, copy, b.size));
 
     /* Damage the fixed Huffman stream of frame 0's "top" cel. */
     memcpy(copy, b.data, b.size);
+
     static const unsigned char needle[4] = { 0x78, 0xda, 0x63, 0x60 };
+
     for (size_t i = 0; i + 4 < b.size; ++i)
     {
         if (memcmp(copy + i, needle, 4) == 0)
@@ -657,6 +698,7 @@ static void test_corrupt_input(void)
             break;
         }
     }
+
     CHECK(!plib_aseprite_load_from_memory(&ase, copy, b.size));
     CHECK(ase.layers == NULL);
 
@@ -699,7 +741,9 @@ static void test_player(void)
 
     /* Speed scales time. */
     plib_aseprite_anim_play(&anim, &ase, 0);
+
     anim.speed = 2.0f;
+
     plib_aseprite_anim_update(&anim, &ase, 0.051f);
     CHECK(anim.frame == 1);
 
@@ -713,14 +757,17 @@ static void test_player(void)
 
     /* Ping-pong, repeat 2: 0 1 2 1 0 then stop on 0. */
     plib_aseprite_anim_play(&anim, &ase, plib_aseprite_find_tag(&ase, "bounce"));
+
     const int expected[] = { 0, 1, 2, 1, 0 };
     bool sequence_ok = true;
+
     for (int i = 0; i < 5; ++i)
     {
         sequence_ok = sequence_ok && anim.frame == expected[i] && !anim.finished;
-        plib_aseprite_anim_update(&anim, &ase,
-                                (float)ase.frames[anim.frame].duration_ms / 1000.0f + 0.0001f);
+
+        plib_aseprite_anim_update(&anim, &ase, (float)ase.frames[anim.frame].duration_ms / 1000.0f + 0.0001f);
     }
+
     CHECK(sequence_ok);
     CHECK(anim.finished && anim.frame == 0);
     plib_aseprite_anim_update(&anim, &ase, 10.0f);
@@ -747,7 +794,9 @@ static void test_player(void)
 
     /* Forcing a looping tag to play once. */
     plib_aseprite_anim_play(&anim, &ase, 0);
+
     anim.repeat = 1;
+
     plib_aseprite_anim_update(&anim, &ase, 1.0f);
     CHECK(anim.finished && anim.frame == 2);
 
@@ -767,7 +816,9 @@ static void test_player(void)
     /* Progress by time: 100 ms of 350 done after frame 0. */
     plib_aseprite_anim_play(&anim, &ase, 0);
     plib_aseprite_anim_update(&anim, &ase, 0.175f);
+
     const float progress = plib_aseprite_anim_progress(&anim, &ase);
+
     CHECK(progress > 0.49f && progress < 0.51f);
 
     plib_aseprite_unload(&ase);
@@ -781,6 +832,7 @@ static void test_player(void)
 static Rectangle opaque_bounds(const Image image)
 {
     int min_x = image.width, min_y = image.height, max_x = -1, max_y = -1;
+
     for (int y = 0; y < image.height; ++y)
     {
         for (int x = 0; x < image.width; ++x)
@@ -794,43 +846,43 @@ static Rectangle opaque_bounds(const Image image)
             }
         }
     }
+
     if (max_x < 0)
     {
-        return (Rectangle)
-        {
-            0, 0, 0, 0
-        }
-        ;
+        return (Rectangle){ 0, 0, 0, 0 };
     }
-    return (Rectangle)
-    {
-        (float)min_x, (float)min_y, (float)(max_x - min_x + 1), (float)(max_y - min_y + 1)
-    }
-    ;
+
+    return (Rectangle){ (float)min_x, (float)min_y, (float)(max_x - min_x + 1), (float)(max_y - min_y + 1) };
 }
 
 static void check_every_frame_drawn(const plib_aseprite_t *const ase)
 {
     int empty = 0;
+
     for (int frame = 0; frame < ase->frame_count; ++frame)
     {
         Image image = plib_aseprite_frame_image(ase, frame);
+
         if (opaque_bounds(image).width == 0)
         {
             empty += 1;
         }
+
         UnloadImage(image);
     }
+
     CHECK(empty == 0);
 }
 
 static int tag_length_ms(const plib_aseprite_t *const ase, const int tag)
 {
     int total = 0;
+
     for (int frame = ase->tags[tag].from; frame <= ase->tags[tag].to; ++frame)
     {
         total += ase->frames[frame].duration_ms;
     }
+
     return total;
 }
 
@@ -844,21 +896,23 @@ static void test_mercia(const char *const folder)
     CHECK(plib_aseprite_load(&ase, path));
     CHECK(ase.width == 80 && ase.height == 80 && ase.frame_count == 81);
     CHECK(ase.layer_count == 1 && ase.tag_count == 7);
-    static const char *const map_tags[] =
-    {
-        "idle", "run", "run_down", "run_up", "hit", "groove", "death"
-    };
+
+    static const char *const map_tags[] = { "idle", "run", "run_down", "run_up", "hit", "groove", "death" };
+
     for (int i = 0; i < 7; ++i)
     {
         CHECK(plib_aseprite_find_tag(&ase, map_tags[i]) == i);
     }
+
     const int run_up = plib_aseprite_find_tag(&ase, "run_up");
+
     CHECK(run_up >= 0 && ase.tags[run_up].from == 18 && ase.tags[run_up].to == 23);
     check_every_frame_drawn(&ase);
     {
         /* Feet near the Wargroove pivot (47, 71) on the idle frame. */
         Image image = plib_aseprite_frame_image(&ase, 0);
         const Rectangle box = opaque_bounds(image);
+
         CHECK(box.x <= 47.0f && box.x + box.width >= 47.0f);
         CHECK(box.y + box.height >= 66.0f && box.y + box.height <= 76.0f);
         UnloadImage(image);
@@ -868,13 +922,17 @@ static void test_mercia(const char *const folder)
         const int death = plib_aseprite_find_tag(&ase, "death");
         plib_aseprite_anim_t anim;
         plib_aseprite_anim_play(&anim, &ase, death);
+
         anim.repeat = 1;
         int elapsed = 0;
+
         while (!anim.finished && elapsed < 100000)
         {
             plib_aseprite_anim_update(&anim, &ase, 0.010f);
+
             elapsed += 10;
         }
+
         CHECK(anim.finished && anim.frame == ase.tags[death].to);
         CHECK(elapsed == tag_length_ms(&ase, death));
     }
@@ -885,14 +943,19 @@ static void test_mercia(const char *const folder)
     CHECK(plib_aseprite_load(&ase, path));
     CHECK(ase.width == 151 && ase.height == 95 && ase.frame_count == 319);
     CHECK(ase.layer_count == 3 && ase.tag_count == 38);
+
     const int attack = plib_aseprite_find_tag(&ase, "attack");
+
     CHECK(attack >= 0 && ase.tags[attack].from == 181 && ase.tags[attack].to == 200);
+
     const int dance = plib_aseprite_find_tag(&ase, "emote_dance");
+
     CHECK(dance >= 0 && ase.tags[dance].to == 318);
     CHECK(plib_aseprite_find_tag(&ase, "run_crown") >= 0);
     check_every_frame_drawn(&ase);
     {
         Image atlas = plib_aseprite_atlas_image(&ase, 0);
+
         CHECK(atlas.data != NULL && atlas.width <= 8192);
         CHECK(atlas.width >= 151 && atlas.height >= 95);
         UnloadImage(atlas);
@@ -909,6 +972,7 @@ int main(int argc, char **argv)
     test_tilemap();
     test_corrupt_input();
     test_player();
+
     if (argc > 1 && argv[1][0] != '\0')
     {
         test_mercia(argv[1]);

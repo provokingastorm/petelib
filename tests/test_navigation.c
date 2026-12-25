@@ -33,9 +33,12 @@ static bool can_cross(const plib_navigation_api_t *const api, plib_nav_grid_t *c
 static void test_path_after_rebuild(const plib_navigation_api_t *const api)
 {
     printf("path after rebuild\n");
+
     plib_nav_grid_t grid = {NULL};
     const bool ready = api->grid_init(&grid, GRID_SIZE, GRID_SIZE, 1.0f, 0.0f, 0.0f, 1000);
+
     CHECK(ready);
+
     if (!ready)
     {
         return;
@@ -46,6 +49,7 @@ static void test_path_after_rebuild(const plib_navigation_api_t *const api)
     {
         api->set_blocked(&grid, WALL_X, z, true);
     }
+
     CHECK(api->build_components(&grid));
     CHECK(api->component_count(&grid) == 1);
     CHECK(!api->line_walkable(&grid, west, east));
@@ -72,6 +76,7 @@ static void test_path_after_rebuild(const plib_navigation_api_t *const api)
 int main(void)
 {
     const plib_plugin_desc_t *const desc = plib_navigation_plugin_descriptor();
+
     test_path_after_rebuild((const plib_navigation_api_t *)desc->api);
 
     printf("%d checks, %d failed\n", checks_run, checks_failed);

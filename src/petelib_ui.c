@@ -17,8 +17,8 @@ void plib_draw_text_centered(const char *const text, const int center_x, const i
                            const Color shadow_color)
 {
     const int text_width = MeasureText(text, font_size);
-    plib_draw_text_shadowed(text, center_x - text_width / 2, y, font_size, color, shadow_offset,
-                          shadow_color);
+
+    plib_draw_text_shadowed(text, center_x - text_width / 2, y, font_size, color, shadow_offset, shadow_color);
 }
 
 void plib_draw_text_right_aligned(const char *const text, const int right_x, const int y,
@@ -26,6 +26,6 @@ void plib_draw_text_right_aligned(const char *const text, const int right_x, con
                                 const Color shadow_color)
 {
     const int text_width = MeasureText(text, font_size);
-    plib_draw_text_shadowed(text, right_x - text_width, y, font_size, color, shadow_offset,
-                          shadow_color);
+
+    plib_draw_text_shadowed(text, right_x - text_width, y, font_size, color, shadow_offset, shadow_color);
 }

@@ -38,21 +38,9 @@ static void test_round_trip(void)
     plib_write_unit(&w, 0.5f, 2.0f);
     plib_write_signed(&w, -0.75f, 1.0f);
     plib_write_angle(&w, -PI * 0.5f); /* reads as 1.5 pi      */
-    plib_write_vec3(&w, (Vector3)
-    {
-        1.5f, -2.0f, 1000.25f
-    }
-    );
-    plib_write_vec3_fixed(&w, (Vector3)
-    {
-        12.34f, -0.5f, 900.0f
-    }
-    , 32.0f);
-    plib_write_color(&w, (Color)
-    {
-        1, 2, 3, 4
-    }
-    );
+    plib_write_vec3(&w, (Vector3){ 1.5f, -2.0f, 1000.25f });
+    plib_write_vec3_fixed(&w, (Vector3){ 12.34f, -0.5f, 900.0f }, 32.0f);
+    plib_write_color(&w, (Color){ 1, 2, 3, 4 });
     plib_write_string(&w, "Ines", 200);
     plib_write_string(&w, "truncated", 5);
     CHECK(!w.overflow);
@@ -69,11 +57,17 @@ static void test_round_trip(void)
     CHECK(near(plib_read_unit(&r, 2.0f), 0.5f, 2.0f / 255.0f));
     CHECK(near(plib_read_signed(&r, 1.0f), -0.75f, 1.0f / 127.0f));
     CHECK(near(plib_read_angle(&r), PI * 1.5f, 0.001f));
+
     const Vector3 v = plib_read_vec3(&r);
+
     CHECK(v.x == 1.5f && v.y == -2.0f && v.z == 1000.25f);
+
     const Vector3 p = plib_read_vec3_fixed(&r, 32.0f);
+
     CHECK(near(p.x, 12.34f, 1.0f / 64.0f) && p.y == -0.5f && p.z == 900.0f);
+
     const Color c = plib_read_color(&r);
+
     CHECK(c.r == 1 && c.g == 2 && c.b == 3 && c.a == 4);
     char text[16];
     plib_read_string(&r, text, (int)sizeof(text));
@@ -93,23 +87,16 @@ static void test_overflow_and_bad_input(void)
     CHECK(w.overflow && w.size == 2);
 
     /* A NaN off the wire reads as 0; reading past the end gives zeros. */
-    const unsigned char nan_bytes[4] =
-    {
-        0x00, 0x00, 0xC0, 0x7F
-    }
-    ;
+    const unsigned char nan_bytes[4] = { 0x00, 0x00, 0xC0, 0x7F };
     plib_reader_t r;
     plib_reader_init(&r, nan_bytes, 4);
     CHECK(plib_read_f32(&r) == 0.0f);
     CHECK(plib_read_u32(&r) == 0u && r.overflow);
 
     /* A string that claims more bytes than the packet holds. */
-    const unsigned char short_string[3] =
-    {
-        10, 'h', 'i'
-    }
-    ;
+    const unsigned char short_string[3] = { 10, 'h', 'i' };
     char text[8] = "junk";
+
     plib_reader_init(&r, short_string, 3);
     plib_read_string(&r, text, (int)sizeof(text));
     CHECK(text[0] == '\0' && r.overflow);
@@ -126,9 +113,11 @@ typedef struct sent_s
 static void record_send(const unsigned char *const data, const int size, void *const user)
 {
     sent_t *const sent = (sent_t *)user;
+
     if (sent->count < 16)
     {
         memcpy(sent->data[sent->count], data, (size_t)size);
+
         sent->sizes[sent->count] = size;
         sent->count += 1;
     }
@@ -139,11 +128,8 @@ static sent_t sent;
 static void test_batch(void)
 {
     memset(&sent, 0, sizeof(sent));
-    const unsigned char header[3] =
-    {
-        'H', 'D', 'R'
-    }
-    ;
+
+    const unsigned char header[3] = { 'H', 'D', 'R' };
     plib_batch_t batch;
     plib_batch_begin(&batch, header, 3, 100, record_send, &sent);
     CHECK(plib_batch_max_chunk(&batch) == 96);
@@ -153,33 +139,37 @@ static void test_batch(void)
 
     /* Five 40 byte chunks: two fit per 100 byte datagram. */
     unsigned char bytes[40];
+
     for (int index = 0; index < 5; ++index)
     {
         memset(bytes, index + 1, sizeof(bytes));
         plib_writer_t chunk;
         plib_writer_init(&chunk, bytes, (int)sizeof(bytes));
+
         chunk.size = (int)sizeof(bytes);
+
         plib_batch_add(&batch, &chunk);
     }
+
     plib_batch_flush(&batch);
     CHECK(sent.count == 3 && batch.datagrams == 3);
     CHECK(sent.sizes[0] == 3 + 80 + 1 && sent.sizes[2] == 3 + 40 + 1);
+
     for (int index = 0; index < sent.count; ++index)
     {
         CHECK(memcmp(sent.data[index], header, 3) == 0);
         CHECK(sent.data[index][sent.sizes[index] - 1] == 0u); /* end byte */
     }
+
     CHECK(sent.data[1][3] == 3 && sent.data[1][3 + 40] == 4); /* whole chunks */
 
     /* Chunks that can never fit, or overflowed, are dropped. */
-    unsigned char big[120] =
-    {
-        0
-    }
-    ;
+    unsigned char big[120] = { 0 };
     plib_writer_t chunk;
     plib_writer_init(&chunk, big, (int)sizeof(big));
+
     chunk.size = (int)sizeof(big);
+
     plib_batch_add(&batch, &chunk);
     plib_batch_flush(&batch);
     CHECK(sent.count == 3);
@@ -213,10 +203,12 @@ static void test_reliable(void)
 
     /* A receiver that never acknowledges fills the outbox. */
     int pushed = 0;
+
     while (plib_reliable_push(&outbox, 0u, NULL, 0) && pushed < 1000)
     {
         ++pushed;
     }
+
     CHECK(outbox.next_id - outbox.acked_id == PLIB_RELIABLE_CAPACITY);
     CHECK(!plib_reliable_push(&outbox, 0u, "x", PLIB_RELIABLE_MAX_BYTES + 1));
 }
@@ -232,11 +224,9 @@ static void test_addresses(void)
     char text[32];
     plib_net_address_text(address, text, (int)sizeof(text));
     CHECK(strcmp(text, "127.0.0.1:555") == 0);
-    const plib_net_address_t other =
-    {
-        0x7F000001u, 556
-    }
-    ;
+
+    const plib_net_address_t other = { 0x7F000001u, 556 };
+
     CHECK(!plib_net_address_equal(address, other));
 }
 
@@ -258,21 +248,20 @@ static void test_loopback(void)
 
     /* Non-blocking: poll until it shows up. */
     unsigned char received[PLIB_PACKET_MAX_DATAGRAM];
-    plib_net_address_t from =
-    {
-        0, 0
-    }
-    ;
+    plib_net_address_t from = { 0, 0 };
     int size = -1;
     const double start = plib_net_time_seconds();
+
     while (size < 0 && plib_net_time_seconds() - start < TEST_WAIT_SECONDS)
     {
         size = plib_net_receive(&server, &from, received, (int)sizeof(received));
+
         if (size < 0)
         {
             plib_net_sleep_seconds(0.01);
         }
     }
+
     CHECK(size == w.size);
     CHECK(from.host == 0x7F000001u && from.port != 0);
     plib_reader_t r;
@@ -291,8 +280,11 @@ static void test_loopback(void)
 static void test_clock(void)
 {
     const double start = plib_net_time_seconds();
+
     plib_net_sleep_seconds(0.05);
+
     const double elapsed = plib_net_time_seconds() - start;
+
     CHECK(elapsed >= 0.04 && elapsed < 1.0);
 }
 
