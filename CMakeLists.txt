@@ -110,6 +110,42 @@ else()
     target_compile_options(petelib PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# --- Options for the automated builds (see .github/workflows/ci.yml) -------
+option(PETELIB_WARNINGS_AS_ERRORS "Fail the build on any petelib warning" OFF)
+set(PETELIB_SANITIZE "" CACHE STRING
+    "Sanitizers to build with: address, or address,undefined (GCC and Clang)")
+
+set(PETELIB_WARNING_FLAGS "")
+if (CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    # Long names and paths are cut to fit error messages on purpose.
+    list(APPEND PETELIB_WARNING_FLAGS -Wno-format-truncation)
+endif()
+if (PETELIB_WARNINGS_AS_ERRORS)
+    if (MSVC)
+        list(APPEND PETELIB_WARNING_FLAGS /WX)
+    else()
+        list(APPEND PETELIB_WARNING_FLAGS -Werror)
+    endif()
+endif()
+target_compile_options(petelib PRIVATE ${PETELIB_WARNING_FLAGS})
+
+# PUBLIC, so whatever links petelib is built and linked the same way.
+if (PETELIB_SANITIZE)
+    if (MSVC)
+        if (NOT PETELIB_SANITIZE STREQUAL "address")
+            message(FATAL_ERROR "Visual Studio only has PETELIB_SANITIZE=address")
+        endif()
+        # Use a Release build: Debug adds /RTC1, which does not work with this.
+        target_compile_options(petelib PUBLIC /fsanitize=address /Zi)
+        target_link_options(petelib PUBLIC /INCREMENTAL:NO /DEBUG)
+    else()
+        target_compile_options(petelib PUBLIC
+            -fsanitize=${PETELIB_SANITIZE} -fno-sanitize-recover=all
+            -fno-omit-frame-pointer -g)
+        target_link_options(petelib PUBLIC -fsanitize=${PETELIB_SANITIZE})
+    endif()
+endif()
+
 # A small stable executable that hosts a project's reloadable game module.
 function(petelib_add_game_host host_target module_target)
     get_target_property(_raylib_type raylib TYPE)
@@ -152,95 +188,71 @@ option(PETELIB_BUILD_TESTS "Build petelib's test programs" ${_petelib_tests_defa
 if (PETELIB_BUILD_TESTS)
     enable_testing()
 
-    add_executable(petelib_test_behavior tests/test_behavior.c)
-    target_link_libraries(petelib_test_behavior PRIVATE petelib)
-    set_target_properties(petelib_test_behavior PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_test_behavior PRIVATE /W4)
-    else()
-        target_compile_options(petelib_test_behavior PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
+    # The flags every test target shares.
+    function(petelib_set_test_flags target)
+        set_target_properties(${target} PROPERTIES
+            C_STANDARD 99
+            C_STANDARD_REQUIRED ON
+        )
+        if (MSVC)
+            target_compile_options(${target} PRIVATE /W4 /wd4996)
+        else()
+            target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        endif()
+        target_compile_options(${target} PRIVATE ${PETELIB_WARNING_FLAGS})
+    endfunction()
 
-    add_test(NAME petelib_behavior COMMAND petelib_test_behavior)
+    # petelib_add_test(math [arguments...]): builds tests/test_math.c as
+    # petelib_test_math and runs it as the test petelib_math.
+    function(petelib_add_test name)
+        add_executable(petelib_test_${name} tests/test_${name}.c)
+        target_link_libraries(petelib_test_${name} PRIVATE petelib)
+        petelib_set_test_flags(petelib_test_${name})
+        add_test(NAME petelib_${name} COMMAND petelib_test_${name} ${ARGN})
+        set_tests_properties(petelib_${name} PROPERTIES TIMEOUT 300)
 
-    add_executable(petelib_test_math tests/test_math.c)
-    target_link_libraries(petelib_test_math PRIVATE petelib)
-    set_target_properties(petelib_test_math PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_test_math PRIVATE /W4)
-    else()
-        target_compile_options(petelib_test_math PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
+        if (MSVC AND PETELIB_SANITIZE)
+            # The sanitizer's DLL sits next to the compiler.
+            get_filename_component(_compiler_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+            set_tests_properties(petelib_${name} PROPERTIES
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_compiler_dir}")
+        endif()
+    endfunction()
 
-    add_test(NAME petelib_math COMMAND petelib_test_math)
+    petelib_add_test(behavior)
+    petelib_add_test(math)
+    petelib_add_test(plugin)
+    petelib_add_test(net)
+    petelib_add_test(input)
+    petelib_add_test(navigation)
 
-    add_executable(petelib_test_plugin tests/test_plugin.c)
-    target_link_libraries(petelib_test_plugin PRIVATE petelib)
-    set_target_properties(petelib_test_plugin PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_test_plugin PRIVATE /W4)
-    else()
-        target_compile_options(petelib_test_plugin PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
+    # Hot reload: builds of one plugin that the test swaps while it runs.
+    petelib_add_test(reload "$<TARGET_FILE_DIR:petelib_reload_1>")
+    target_compile_definitions(petelib_test_reload PRIVATE
+        "PLIB_RELOAD_EXTENSION=\"${CMAKE_SHARED_MODULE_SUFFIX}\"")
 
-    add_test(NAME petelib_plugin COMMAND petelib_test_plugin)
+    foreach (_variant RANGE 1 8)
+        add_library(petelib_reload_${_variant} MODULE
+            tests/reload_plugin.c tests/reload_plugin.h)
+        target_include_directories(petelib_reload_${_variant} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_compile_definitions(petelib_reload_${_variant} PRIVATE
+            PLIB_RELOAD_VARIANT=${_variant})
+        petelib_set_test_flags(petelib_reload_${_variant})
+        set_target_properties(petelib_reload_${_variant} PROPERTIES PREFIX "")
+        add_dependencies(petelib_test_reload petelib_reload_${_variant})
+    endforeach()
 
-    add_executable(petelib_test_net tests/test_net.c)
-    target_link_libraries(petelib_test_net PRIVATE petelib)
-    set_target_properties(petelib_test_net PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_test_net PRIVATE /W4)
-    else()
-        target_compile_options(petelib_test_net PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
+    # Damaged files and packets.  Run it by hand for longer, or with another
+    # seed: petelib_test_fuzz <seconds> <seed>
+    petelib_add_test(fuzz)
 
-    add_test(NAME petelib_net COMMAND petelib_test_net)
-
-    add_executable(petelib_test_input tests/test_input.c)
-    target_link_libraries(petelib_test_input PRIVATE petelib)
-    set_target_properties(petelib_test_input PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_test_input PRIVATE /W4)
-    else()
-        target_compile_options(petelib_test_input PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
-
-    add_test(NAME petelib_input COMMAND petelib_test_input)
-
-    add_executable(petelib_test_navigation tests/test_navigation.c)
-    target_link_libraries(petelib_test_navigation PRIVATE petelib)
-    set_target_properties(petelib_test_navigation PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_test_navigation PRIVATE /W4)
-    else()
-        target_compile_options(petelib_test_navigation PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
-
-    add_test(NAME petelib_navigation COMMAND petelib_test_navigation)
+    # The game host is only compiled here: running it needs a game and a window.
+    add_library(petelib_game_host_check OBJECT src/petelib_game_host.c)
+    target_link_libraries(petelib_game_host_check PRIVATE petelib)
+    target_compile_definitions(petelib_game_host_check PRIVATE
+        "PLIB_GAME_MODULE_FILE=\"game\"")
+    petelib_set_test_flags(petelib_game_host_check)
 
     # Aseprite importer.  The checks build their own .ase files in memory;
     # the real-file checks and the demo use Mercia from a Wargroove install:
@@ -248,24 +260,10 @@ if (PETELIB_BUILD_TESTS)
     set(PETELIB_MERCIA_DIR ""
         CACHE PATH "Folder holding battle_mercia.ase and map_mercia.ase (empty skips those checks)")
 
-    add_executable(petelib_test_aseprite tests/test_aseprite.c)
-    target_link_libraries(petelib_test_aseprite PRIVATE petelib)
-    set_target_properties(petelib_test_aseprite PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_test_aseprite PRIVATE /W4)
-    else()
-        target_compile_options(petelib_test_aseprite PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
-
     if (PETELIB_MERCIA_DIR AND EXISTS "${PETELIB_MERCIA_DIR}/map_mercia.ase")
-        add_test(NAME petelib_aseprite
-                 COMMAND petelib_test_aseprite "${PETELIB_MERCIA_DIR}")
+        petelib_add_test(aseprite "${PETELIB_MERCIA_DIR}")
     else()
-        add_test(NAME petelib_aseprite COMMAND petelib_test_aseprite)
+        petelib_add_test(aseprite)
     endif()
 
     # Playable Mercia: every animation comes from the .ase tags.
@@ -273,14 +271,5 @@ if (PETELIB_BUILD_TESTS)
     target_link_libraries(petelib_aseprite_mercia_demo PRIVATE petelib)
     target_compile_definitions(petelib_aseprite_mercia_demo PRIVATE
         "PLIB_MERCIA_DIR=\"${PETELIB_MERCIA_DIR}\"")
-    set_target_properties(petelib_aseprite_mercia_demo PROPERTIES
-        C_STANDARD 99
-        C_STANDARD_REQUIRED ON
-    )
-    if (MSVC)
-        target_compile_options(petelib_aseprite_mercia_demo PRIVATE /W4)
-    else()
-        target_compile_options(petelib_aseprite_mercia_demo PRIVATE
-            -Wall -Wextra -Wpedantic)
-    endif()
+    petelib_set_test_flags(petelib_aseprite_mercia_demo)
 endif()

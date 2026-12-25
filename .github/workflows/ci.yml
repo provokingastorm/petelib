@@ -1,0 +1,107 @@
+# Builds and tests every push to main and every pull request.
+#
+# To stop a broken change from being merged, require the check named
+# "All checks passed" in the repository's branch rules for main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LINUX_PACKAGES: >-
+    libasound2-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev
+    libxinerama-dev libxrandr-dev
+
+jobs:
+  test:
+    name: ${{ matrix.name }}, ${{ matrix.config }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [Windows 64-bit, Windows 32-bit, Linux GCC, Linux Clang, macOS]
+        config: [Debug, Release]
+        include:
+          - { name: Windows 64-bit, os: windows-latest, options: -A x64 }
+          - { name: Windows 32-bit, os: windows-latest, options: -A Win32 }
+          - { name: Linux GCC, os: ubuntu-latest, options: -DCMAKE_C_COMPILER=gcc }
+          - { name: Linux Clang, os: ubuntu-latest, options: -DCMAKE_C_COMPILER=clang }
+          - { name: macOS, os: macos-latest, options: "" }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install what raylib needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DPETELIB_BUILD_TESTS=ON -DPETELIB_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }} --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure --no-tests=error
+
+  sanitizers:
+    name: Memory checks, ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            options: -DCMAKE_C_COMPILER=clang -DPETELIB_SANITIZE=address,undefined
+            fuzz: ./build/petelib_test_fuzz
+          - name: Windows 32-bit
+            os: windows-latest
+            options: -A Win32 -DPETELIB_SANITIZE=address
+            fuzz: ./build/Release/petelib_test_fuzz.exe
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install what raylib needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release -DPETELIB_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+
+      # A new seed for every run; the log shows it, so a failure can be repeated.
+      - name: Fuzz for two minutes
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            compiler=$(sed -n 's/^CMAKE_LINKER:[A-Z]*=//p' build/CMakeCache.txt)
+            export PATH="$(dirname "$(cygpath "$compiler")"):$PATH"
+          fi
+          ${{ matrix.fuzz }} 120 ${{ github.run_number }}
+
+  # One check to require, whatever is added to the jobs above.
+  passed:
+    name: All checks passed
+    if: always()
+    needs: [test, sanitizers]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = success && test "${{ needs.sanitizers.result }}" = success

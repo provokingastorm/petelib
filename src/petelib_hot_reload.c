@@ -10,6 +10,10 @@
 #define _POSIX_C_SOURCE 200809L /* clock_gettime, stat */
 #endif
 
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE /* st_mtimespec */
+#endif
+
 #include <stdio.h>
 #include <string.h>
 
@@ -30,7 +34,7 @@
 #define PLIB_HOT_RELOAD_COPY_CHUNK 65536
 #define PLIB_HOT_RELOAD_NO_TIME (-1LL)
 #define PLIB_MILLISECONDS_PER_SECOND 1000.0
-#define PLIB_NANOSECONDS_PER_SECOND 1000000000.0
+#define PLIB_NANOSECONDS_PER_SECOND 1000000000LL
 
 static char last_error[PLIB_HOT_RELOAD_ERROR_SIZE] = "";
 
@@ -96,14 +100,21 @@ static long long get_file_write_time(const char *const path)
         return PLIB_HOT_RELOAD_NO_TIME;
     }
 
-    return (long long)info.st_mtime;
+    /* Whole seconds would miss a second build within the same second. */
+#if defined(__APPLE__)
+    const struct timespec write_time = info.st_mtimespec;
+#else
+    const struct timespec write_time = info.st_mtim;
+#endif
+
+    return (long long)write_time.tv_sec * PLIB_NANOSECONDS_PER_SECOND + (long long)write_time.tv_nsec;
 }
 
 static double get_time_seconds(void)
 {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return (double)now.tv_sec + (double)now.tv_nsec / PLIB_NANOSECONDS_PER_SECOND;
+    return (double)now.tv_sec + (double)now.tv_nsec / (double)PLIB_NANOSECONDS_PER_SECOND;
 }
 
 static void *open_library(const char *const path)
@@ -136,7 +147,9 @@ static const char *get_library_error(void)
 /**
  * @brief Copies a file byte for byte.
  *
- * Fails while the linker still holds it.
+ * Fails while the linker still holds it.  An old file at `to_path` is deleted
+ * rather than overwritten: macOS refuses to run code from a library that was
+ * changed in place, and on Linux a program still using it would crash.
  */
 static bool copy_file(const char *const from_path, const char *const to_path)
 {
@@ -146,6 +159,8 @@ static bool copy_file(const char *const from_path, const char *const to_path)
     {
         return false;
     }
+
+    remove(to_path);
 
     FILE *const destination = fopen(to_path, "wb");
 

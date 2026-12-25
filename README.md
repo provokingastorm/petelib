@@ -29,3 +29,24 @@ Press the grave/tilde key to open or close the console. Try
 `echo "hello world"` and press Enter. Up and Down recall recent commands.
 Arguments support single and double quotes. Command history is kept in memory
 for the current session, up to 32 entries.
+
+## Tests
+
+```sh
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+GitHub runs the same tests on Windows, Linux and macOS for every push to
+`main` and every pull request (`.github/workflows/ci.yml`).
+
+| CMake option | Effect |
+|---|---|
+| `PETELIB_BUILD_TESTS` | Builds the tests. Off when a game includes petelib. |
+| `PETELIB_WARNINGS_AS_ERRORS` | Fails the build on any warning in petelib. |
+| `PETELIB_SANITIZE` | `address` finds memory errors; GCC and Clang also take `address,undefined`. Use a Release build with Visual Studio. |
+| `PETELIB_MERCIA_DIR` | Folder with the Mercia `.ase` files, for the checks and demo that use them. |
+
+`petelib_test_fuzz <seconds> <seed>` feeds damaged files and packets to the
+readers for as long as you like. To repeat a failure, pass the seed it printed.
