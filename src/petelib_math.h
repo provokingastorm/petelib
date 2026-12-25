@@ -56,7 +56,7 @@ extern "C"
     /**
      * @brief Rolls a chance.
      * @param probability Probability of success (0.0 .. 1.0).
-     * @return true with the given probability.
+     * @return true with the given probability: never at 0, always at 1.
      */
     bool plib_random_chance(float probability);
 

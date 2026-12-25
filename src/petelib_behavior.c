@@ -39,6 +39,12 @@ static bool is_valid_node(const plib_behavior_tree_t *const tree, const int node
     return tree != NULL && node >= 0 && node < tree->node_count;
 }
 
+/** @brief Is there a tree with a root to run? */
+static bool has_root(const plib_behavior_actor_t *const actor)
+{
+    return actor != NULL && actor->tree != NULL && is_valid_node(actor->tree, actor->tree->root);
+}
+
 static bool is_decider_type(const plib_behavior_node_type_t type)
 {
     return type == PLIB_BEHAVIOR_NODE_PRIORITY || type == PLIB_BEHAVIOR_NODE_SEQUENCE ||
@@ -760,7 +766,7 @@ void plib_behavior_actor_init(plib_behavior_actor_t *const actor, const plib_beh
 plib_behavior_status_t plib_behavior_actor_tick(plib_behavior_actor_t *const actor,
                                             const float delta_seconds)
 {
-    if (actor == NULL || !is_valid_node(actor->tree, actor->tree->root))
+    if (!has_root(actor))
     {
         return PLIB_BEHAVIOR_STATUS_FAILED;
     }
@@ -786,7 +792,7 @@ plib_behavior_status_t plib_behavior_actor_tick(plib_behavior_actor_t *const act
 
 void plib_behavior_actor_stop(plib_behavior_actor_t *const actor)
 {
-    if (actor != NULL && is_valid_node(actor->tree, actor->tree->root))
+    if (has_root(actor))
     {
         exit_node(actor, actor->tree->root, PLIB_BEHAVIOR_STATUS_INTERRUPTED);
     }
@@ -835,7 +841,7 @@ bool plib_behavior_actor_is_node_active(const plib_behavior_actor_t *const actor
 int plib_behavior_actor_get_active_path(const plib_behavior_actor_t *const actor, int *const out_nodes,
                                       const int max_nodes)
 {
-    if (actor == NULL || out_nodes == NULL || !is_valid_node(actor->tree, actor->tree->root))
+    if (out_nodes == NULL || !has_root(actor))
     {
         return 0;
     }

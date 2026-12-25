@@ -6,6 +6,7 @@
  * when every check passes.  The socket checks talk to 127.0.0.1 only.
  */
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -100,6 +101,51 @@ static void test_overflow_and_bad_input(void)
     plib_reader_init(&reader, short_string, 3);
     plib_read_string(&reader, text, (int)sizeof(text));
     CHECK(text[0] == '\0' && reader.overflow);
+}
+
+/** @brief Counts so large that adding them to the position would overflow an int. */
+static void test_huge_counts(void)
+{
+    unsigned char buffer[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    plib_reader_t reader;
+    plib_reader_init(&reader, buffer, (int)sizeof(buffer));
+    plib_read_u8(&reader);
+    CHECK(plib_read_take(&reader, INT_MAX) == NULL);
+    CHECK(reader.overflow && reader.at == reader.size);
+
+    /* Taking exactly what is left is still fine. */
+    plib_reader_init(&reader, buffer, (int)sizeof(buffer));
+    plib_read_u8(&reader);
+    CHECK(plib_read_take(&reader, 7) == buffer + 1 && !reader.overflow);
+
+    plib_writer_t writer;
+    plib_writer_init(&writer, buffer, (int)sizeof(buffer));
+    plib_write_u8(&writer, 1u);
+    plib_write_bytes(&writer, buffer, INT_MAX);
+    CHECK(writer.overflow && writer.size == 1);
+}
+
+/** @brief A negative limit writes an empty string, not a mismatched length. */
+static void test_negative_string_limit(void)
+{
+    char long_text[301];
+    memset(long_text, 'x', sizeof(long_text) - 1);
+
+    long_text[sizeof(long_text) - 1] = '\0';
+
+    unsigned char buffer[512];
+    plib_writer_t writer;
+    plib_writer_init(&writer, buffer, (int)sizeof(buffer));
+    plib_write_string(&writer, long_text, -1);
+    plib_write_u8(&writer, 99u);
+    CHECK(!writer.overflow && writer.size == 2);
+
+    plib_reader_t reader;
+    plib_reader_init(&reader, buffer, writer.size);
+    char text[16] = "junk";
+    plib_read_string(&reader, text, (int)sizeof(text));
+    CHECK(text[0] == '\0');
+    CHECK(plib_read_u8(&reader) == 99u && !reader.overflow); /* still in step */
 }
 
 /** @brief Batch: collects what it "sends". */
@@ -292,6 +338,8 @@ int main(void)
 {
     test_round_trip();
     test_overflow_and_bad_input();
+    test_huge_counts();
+    test_negative_string_limit();
     test_batch();
     test_reliable();
     test_addresses();

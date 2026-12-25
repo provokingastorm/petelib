@@ -7,8 +7,9 @@
  *
  * - plib_aseprite_t: the parsed document: frames, layers, cels, tags, slices
  *   and the palette.  Plain data, no GPU.
- * - plib_aseprite_sprite_t: the document plus one texture atlas holding every
- *   frame, composited from the visible layers.
+ * - plib_aseprite_sprite_t: the document plus a texture atlas holding every
+ *   frame, composited from the visible layers.  The atlas is one texture, or
+ *   several when the frames don't fit on one.
  * - plib_aseprite_anim_t: a tag player: advances through a tag's frames using
  *   the per-frame durations, honouring the tag's direction (forward, reverse,
  *   ping-pong) and repeat.
@@ -58,6 +59,9 @@ extern "C"
 
 #define PLIB_ASEPRITE_NAME_MAX 64
 #define PLIB_ASEPRITE_NO_TAG (-1) /**< no tag: the whole file */
+/** @brief Most RGBA image data one document, or its atlas, may take (1 GiB).  Damaged or hostile
+ * files that claim more are rejected before anything that large is allocated. */
+#define PLIB_ASEPRITE_MAX_BYTES (1024 * 1024 * 1024)
 
     typedef enum plib_aseprite_direction_e
     {
@@ -189,7 +193,8 @@ extern "C"
     /**
      * @brief Parses a file.
      *
-     * On failure logs a warning through raylib's TraceLog and leaves `*ase` zeroed.
+     * On failure logs a warning through raylib's TraceLog and leaves `*ase` zeroed.  Files that
+     * need more than #PLIB_ASEPRITE_MAX_BYTES of image data are rejected.
      * @param[out] ase Receives the parsed document.
      * @param path Path of the .ase / .aseprite file.
      * @return true on success, false on failure.
@@ -277,12 +282,19 @@ extern "C"
 
     /* --- Sprite: document + texture atlas --------------------------------- */
 
-    /** @brief A document plus its texture atlas. */
+    /**
+     * @brief A document plus its texture atlas.
+     *
+     * Pages stay within 8192 x 8192 pixels, which nearly every graphics card accepts, unless a
+     * single frame is larger.  Most sprites need only one page.
+     */
     typedef struct plib_aseprite_sprite_s
     {
         plib_aseprite_t doc;
-        Texture2D texture; /**< every frame, row by row, `columns` per row */
-        int columns;
+        int page_count;
+        Texture2D *pages; /**< the frames in order, row by row */
+        int columns;      /**< frames per row */
+        int rows;         /**< rows per full page */
     } plib_aseprite_sprite_t;
 
     /** @name Sprite: document + texture atlas
@@ -305,26 +317,50 @@ extern "C"
     bool plib_aseprite_sprite_from_doc(plib_aseprite_sprite_t *sprite, plib_aseprite_t *doc);
 
     /**
-     * @brief The atlas as an Image, without touching the GPU.
+     * @brief Every frame in one Image, without touching the GPU.
      *
-     * The layout matches plib_aseprite_sprite_frame_rect for `columns`.
+     * Can be taller than a texture may be; plib_aseprite_atlas_page_image never is.
      * @param ase Document to render.
-     * @param columns Frames per row (<= 0 picks one).
-     * @return The image.  Free with UnloadImage.
+     * @param columns Frames per row.  <= 0 picks the sprite's own layout.
+     * @return The image, without data when it would need more than #PLIB_ASEPRITE_MAX_BYTES.  Free
+     *     with UnloadImage.
      */
     Image plib_aseprite_atlas_image(const plib_aseprite_t *ase, int columns);
 
     /**
-     * @brief Unloads the atlas texture and the document, and zeroes `*sprite`.
+     * @brief How many textures a sprite made from this document needs.
+     * @param ase Document to measure.
+     * @return The number of atlas pages.
+     */
+    int plib_aseprite_atlas_page_count(const plib_aseprite_t *ase);
+
+    /**
+     * @brief One atlas page as an Image, exactly as the sprite uploads it.
+     * @param ase Document to render.
+     * @param page Page index.
+     * @return The image, without data when there is no such page.  Free with UnloadImage.
+     */
+    Image plib_aseprite_atlas_page_image(const plib_aseprite_t *ase, int page);
+
+    /**
+     * @brief Unloads the atlas textures and the document, and zeroes `*sprite`.
      * @param sprite Sprite to unload.
      */
     void plib_aseprite_sprite_unload(plib_aseprite_sprite_t *sprite);
 
     /**
-     * @brief Where `frame` lives in the atlas.
+     * @brief The atlas page that holds `frame`.
      * @param sprite Sprite that owns the atlas.
      * @param frame Frame index.
-     * @return The frame's rectangle in the atlas.
+     * @return The texture to draw from.  The sprite keeps owning it.
+     */
+    Texture2D plib_aseprite_sprite_frame_texture(const plib_aseprite_sprite_t *sprite, int frame);
+
+    /**
+     * @brief Where `frame` lives on its atlas page (see plib_aseprite_sprite_frame_texture).
+     * @param sprite Sprite that owns the atlas.
+     * @param frame Frame index.
+     * @return The frame's rectangle on that page.
      */
     Rectangle plib_aseprite_sprite_frame_rect(const plib_aseprite_sprite_t *sprite, int frame);
 

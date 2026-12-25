@@ -15,6 +15,7 @@
 
 #include "petelib_aseprite.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,8 +24,11 @@
 #define ASE_FRAME_MAGIC 0xF1FAu
 #define ASE_HEADER_SIZE 128u
 #define ASE_MAX_LEVELS 64
-#define ASE_MAX_ATLAS_WIDTH 8192
+#define ASE_ATLAS_PAGE_SIZE 8192 /* wide support, old and mobile GPUs included */
+#define ASE_MAX_TEXTURE_SIZE 16384
 #define ASE_ATLAS_PADDING 1
+#define ASE_RGBA_BYTES 4
+#define ASE_MAX_DEFLATE_RATIO 1032 /* 258 bytes from 2 bits */
 
 enum
 {
@@ -663,8 +667,33 @@ typedef struct loader_s
     bool layer_opacity_valid;
     int bytes_per_pixel;
     int last_at_level[ASE_MAX_LEVELS];
+    size_t image_bytes; /**< RGBA bytes promised so far, see reserve_pixels */
     const char *error;
 } loader_t;
+
+/**
+ * @brief Counts an image against PLIB_ASEPRITE_MAX_BYTES.  Call before allocating it.
+ *
+ * Once this succeeds, the image's size in bytes fits in a size_t, 32-bit builds included.
+ * @return false, with `error` set, when the document would need too much memory.
+ */
+static bool reserve_pixels(loader_t *const loader, const unsigned long long pixel_count)
+{
+    if (pixel_count > (PLIB_ASEPRITE_MAX_BYTES - loader->image_bytes) / ASE_RGBA_BYTES)
+    {
+        loader->error = "images are too large";
+        return false;
+    }
+
+    loader->image_bytes += (size_t)pixel_count * ASE_RGBA_BYTES;
+    return true;
+}
+
+/** @brief Could `input_size` compressed bytes hold `output_size` bytes?  Checked before allocating. */
+static bool can_inflate_to(const size_t input_size, const size_t output_size)
+{
+    return output_size / ASE_MAX_DEFLATE_RATIO <= input_size;
+}
 
 static bool grow(void **const items, int *const capacity, const int needed,
                  const size_t item_size)
@@ -674,11 +703,21 @@ static bool grow(void **const items, int *const capacity, const int needed,
         return true;
     }
 
+    if (needed > INT_MAX / 2)
+    {
+        return false;
+    }
+
     int next = *capacity > 0 ? *capacity * 2 : 16;
 
     while (next < needed)
     {
         next *= 2;
+    }
+
+    if ((size_t)next > (size_t)-1 / item_size)
+    {
+        return false;
     }
 
     void *const resized = realloc(*items, (size_t)next * item_size);
@@ -960,7 +999,20 @@ static void parse_cel(loader_t *const loader, reader_t *const reader, const size
         return; /* empty cel */
     }
 
+    if (!reserve_pixels(loader, (unsigned long long)width * (unsigned long long)height))
+    {
+        return;
+    }
+
     const size_t byte_count = (size_t)width * (size_t)height * (size_t)bytes_per_pixel;
+    const size_t available = chunk_end > reader->pos ? chunk_end - reader->pos : 0;
+
+    if (type == CEL_RAW ? available < byte_count : !can_inflate_to(available, byte_count))
+    {
+        loader->error = "corrupt cel image data";
+        return;
+    }
+
     unsigned char *const bytes = (unsigned char *)malloc(byte_count);
 
     if (bytes == NULL)
@@ -969,17 +1021,11 @@ static void parse_cel(loader_t *const loader, reader_t *const reader, const size
         return;
     }
 
-    const size_t available = chunk_end > reader->pos ? chunk_end - reader->pos : 0;
-    bool decoded;
+    bool decoded = true;
 
     if (type == CEL_RAW)
     {
-        decoded = available >= byte_count;
-
-        if (decoded)
-        {
-            memcpy(bytes, reader->data + reader->pos, byte_count);
-        }
+        memcpy(bytes, reader->data + reader->pos, byte_count);
     }
     else
     {
@@ -1182,7 +1228,20 @@ static void parse_tileset(loader_t *const loader, reader_t *const reader, const 
         return;
     }
 
+    /* Below 2^63: two 16-bit sizes and a 31-bit count. */
+    if (!reserve_pixels(loader, (unsigned long long)tile_width * (unsigned long long)tile_height * (unsigned long long)tile_count))
+    {
+        return;
+    }
+
     const size_t byte_count = (size_t)tile_width * (size_t)tile_height * (size_t)tile_count * (size_t)loader->bytes_per_pixel;
+
+    if (!can_inflate_to(compressed, byte_count))
+    {
+        loader->error = "corrupt tileset image data";
+        return;
+    }
+
     tileset->pixels = (unsigned char *)malloc(byte_count);
 
     if (tileset->pixels == NULL)
@@ -1247,12 +1306,16 @@ static unsigned char *to_rgba(const plib_aseprite_t *const ase, const unsigned c
     return rgba;
 }
 
-/** @brief Expands a tilemap cel (tile entries) into an RGBA image. */
-static unsigned char *tilemap_to_rgba(const plib_aseprite_t *const ase,
-                                      const plib_aseprite_cel_t *const cel,
+/**
+ * @brief Expands a tilemap cel (tile entries) into an RGBA image.
+ * @return The image; NULL when the cel has no tileset to draw with, or with `error` set when the
+ *     image is too large.
+ */
+static unsigned char *tilemap_to_rgba(loader_t *const loader, const plib_aseprite_cel_t *const cel,
                                       const cel_load_t *const info, int *const out_width,
                                       int *const out_height)
 {
+    const plib_aseprite_t *const ase = loader->ase;
     const plib_aseprite_layer_t *const layer = &ase->layers[cel->layer];
 
     if (layer->tileset < 0 || layer->tileset >= ase->tileset_count)
@@ -1269,12 +1332,29 @@ static unsigned char *tilemap_to_rgba(const plib_aseprite_t *const ase,
         return NULL;
     }
 
-    const int width = cel->width * tile_width;
-    const int height = cel->height * tile_height;
-    unsigned char *const rgba = (unsigned char *)calloc((size_t)width * (size_t)height, 4);
+    /* Each side is below 2^32, so the product fits. */
+    const unsigned long long full_width = (unsigned long long)cel->width * (unsigned long long)tile_width;
+    const unsigned long long full_height = (unsigned long long)cel->height * (unsigned long long)tile_height;
 
-    if (rgba == NULL || tileset->pixels == NULL)
+    if (!reserve_pixels(loader, full_width * full_height))
     {
+        return NULL;
+    }
+
+    const int width = (int)full_width;
+    const int height = (int)full_height;
+    unsigned char *const rgba = (unsigned char *)calloc((size_t)width * (size_t)height, ASE_RGBA_BYTES);
+
+    if (rgba == NULL)
+    {
+        loader->error = "out of memory";
+        return NULL;
+    }
+
+    if (tileset->pixels == NULL)
+    {
+        *out_width = width;
+        *out_height = height;
         return rgba;
     }
 
@@ -1349,8 +1429,12 @@ static int compare_cels(const void *const left, const void *const right)
     return left_cel->layer < right_cel->layer ? -1 : (left_cel->layer > right_cel->layer ? 1 : 0);
 }
 
-/** @brief Second pass: everything to RGBA, links resolved, cels in draw order. */
-static bool finish_load(loader_t *const loader)
+/**
+ * @brief Second pass: everything to RGBA, links resolved, cels in draw order.
+ *
+ * Sets `error` on failure.
+ */
+static void finish_load(loader_t *const loader)
 {
     plib_aseprite_t *const ase = loader->ase;
 
@@ -1368,7 +1452,8 @@ static bool finish_load(loader_t *const loader)
 
         if (rgba == NULL)
         {
-            return false;
+            loader->error = "out of memory";
+            return;
         }
 
         free(tileset->pixels);
@@ -1391,14 +1476,18 @@ static bool finish_load(loader_t *const loader)
         {
             int width = 0;
             int height = 0;
-            rgba = tilemap_to_rgba(ase, cel, &loader->cel_info[cel_index], &width, &height);
+            rgba = tilemap_to_rgba(loader, cel, &loader->cel_info[cel_index], &width, &height);
+
+            if (loader->error != NULL)
+            {
+                return;
+            }
+
             cel->width = width;
             cel->height = height;
 
             if (rgba == NULL)
             {
-                cel->width = cel->height = 0;
-
                 free(cel->pixels);
 
                 cel->pixels = NULL;
@@ -1412,7 +1501,8 @@ static bool finish_load(loader_t *const loader)
 
             if (rgba == NULL)
             {
-                return false;
+                loader->error = "out of memory";
+                return;
             }
         }
 
@@ -1461,8 +1551,6 @@ static bool finish_load(loader_t *const loader)
 
         frame->cel_count += 1;
     }
-
-    return true;
 }
 
 bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *const data, const size_t size)
@@ -1518,6 +1606,10 @@ bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *cons
     else if (frame_count <= 0 || ase->width <= 0 || ase->height <= 0)
     {
         loader.error = "empty sprite";
+    }
+    else if ((unsigned long long)ase->width * (unsigned long long)ase->height > PLIB_ASEPRITE_MAX_BYTES / ASE_RGBA_BYTES)
+    {
+        loader.error = "canvas is too large";
     }
 
     if (loader.error == NULL)
@@ -1629,9 +1721,9 @@ bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *cons
         reader.pos = frame_end;
     }
 
-    if (loader.error == NULL && !finish_load(&loader))
+    if (loader.error == NULL)
     {
-        loader.error = "out of memory";
+        finish_load(&loader);
     }
 
     free(loader.cel_info);
@@ -1915,52 +2007,75 @@ Image plib_aseprite_frame_image(const plib_aseprite_t *const ase, const int fram
 /* Sprite atlas                                                              */
 /* ======================================================================== */
 
-static int pick_columns(const plib_aseprite_t *const ase, int columns)
+/** @brief How the frames are spread over atlas pages. */
+typedef struct atlas_layout_s
 {
-    const int cell_width = ase->width + ASE_ATLAS_PADDING * 2;
+    int columns;
+    int rows; /**< per page */
+    int page_count;
+} atlas_layout_t;
 
-    if (columns <= 0)
-    {
-        columns = (int)ceil(sqrt((double)ase->frame_count));
-    }
-
-    const int widest = ASE_MAX_ATLAS_WIDTH / cell_width;
-
-    if (columns > widest)
-    {
-        columns = widest;
-    }
-
-    if (columns > ase->frame_count)
-    {
-        columns = ase->frame_count;
-    }
-
-    return columns < 1 ? 1 : columns;
+static int divide_up(const int value, const int divisor)
+{
+    return (value + divisor - 1) / divisor;
 }
 
-static Rectangle atlas_rect(const plib_aseprite_t *const ase, const int columns, const int frame)
+static int clamp_int(const int value, const int low, const int high)
+{
+    return value < low ? low : (value > high ? high : value);
+}
+
+/** @brief How many cells fit along one side of a page?  A huge frame gets a page to itself. */
+static int cells_per_page(const int frame_size)
+{
+    return clamp_int(ASE_ATLAS_PAGE_SIZE / (frame_size + ASE_ATLAS_PADDING * 2), 1, ASE_ATLAS_PAGE_SIZE);
+}
+
+/** @brief A square-ish grid, made wider when it would be too tall for one page. */
+static atlas_layout_t pick_layout(const plib_aseprite_t *const ase)
+{
+    const int widest = cells_per_page(ase->width);
+    const int tallest = cells_per_page(ase->height);
+    const int square_columns = (int)ceil(sqrt((double)ase->frame_count));
+    const int needed_columns = divide_up(ase->frame_count, tallest);
+    atlas_layout_t layout;
+    layout.columns = clamp_int(square_columns > needed_columns ? square_columns : needed_columns, 1, widest);
+    layout.rows = clamp_int(divide_up(ase->frame_count, layout.columns), 1, tallest);
+    layout.page_count = divide_up(ase->frame_count, layout.columns * layout.rows);
+    return layout;
+}
+
+/** @brief Would every frame together stay within PLIB_ASEPRITE_MAX_BYTES? */
+static bool atlas_fits(const plib_aseprite_t *const ase)
+{
+    const unsigned long long cell_width = (unsigned long long)ase->width + ASE_ATLAS_PADDING * 2;
+    const unsigned long long cell_height = (unsigned long long)ase->height + ASE_ATLAS_PADDING * 2;
+    return cell_width * cell_height * (unsigned long long)ase->frame_count <= PLIB_ASEPRITE_MAX_BYTES / ASE_RGBA_BYTES;
+}
+
+/** @brief Where the frame in grid position `cell` goes. */
+static Rectangle atlas_rect(const plib_aseprite_t *const ase, const int columns, const int cell)
 {
     const int cell_width = ase->width + ASE_ATLAS_PADDING * 2;
     const int cell_height = ase->height + ASE_ATLAS_PADDING * 2;
-    return (Rectangle){ (float)((frame % columns) * cell_width + ASE_ATLAS_PADDING), (float)((frame / columns) * cell_height + ASE_ATLAS_PADDING), (float)ase->width, (float)ase->height };
+    return (Rectangle){ (float)((cell % columns) * cell_width + ASE_ATLAS_PADDING), (float)((cell / columns) * cell_height + ASE_ATLAS_PADDING), (float)ase->width, (float)ase->height };
 }
 
-Image plib_aseprite_atlas_image(const plib_aseprite_t *const ase, int columns)
+/** @brief Renders `frame_count` frames into a new image, `columns` per row. */
+static Image render_grid(const plib_aseprite_t *const ase, const int first_frame,
+                         const int frame_count, const int columns)
 {
     Image image;
     memset(&image, 0, sizeof(image));
 
-    if (ase->frame_count <= 0)
+    if (frame_count <= 0 || !atlas_fits(ase))
     {
         return image;
     }
 
-    columns = pick_columns(ase, columns);
-    const int rows = (ase->frame_count + columns - 1) / columns;
     const int width = columns * (ase->width + ASE_ATLAS_PADDING * 2);
-    const int height = rows * (ase->height + ASE_ATLAS_PADDING * 2);
-    image.data = RL_CALLOC((size_t)width * height, 4);
+    const int height = divide_up(frame_count, columns) * (ase->height + ASE_ATLAS_PADDING * 2);
+    image.data = RL_CALLOC((size_t)width * height, ASE_RGBA_BYTES);
 
     if (image.data == NULL)
     {
@@ -1972,15 +2087,47 @@ Image plib_aseprite_atlas_image(const plib_aseprite_t *const ase, int columns)
     image.mipmaps = 1;
     image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
 
-    for (int frame = 0; frame < ase->frame_count; ++frame)
+    for (int cell = 0; cell < frame_count; ++cell)
     {
-        const Rectangle rect = atlas_rect(ase, columns, frame);
-        unsigned char *const origin = (unsigned char *)image.data + ((size_t)rect.y * width + (size_t)rect.x) * 4;
+        const Rectangle rect = atlas_rect(ase, columns, cell);
+        unsigned char *const origin = (unsigned char *)image.data + ((size_t)rect.y * width + (size_t)rect.x) * ASE_RGBA_BYTES;
 
-        plib_aseprite_render_frame(ase, frame, origin, width * 4);
+        plib_aseprite_render_frame(ase, first_frame + cell, origin, width * ASE_RGBA_BYTES);
     }
 
     return image;
+}
+
+Image plib_aseprite_atlas_image(const plib_aseprite_t *const ase, int columns)
+{
+    if (columns <= 0)
+    {
+        columns = pick_layout(ase).columns;
+    }
+
+    const int widest = cells_per_page(ase->width);
+    columns = clamp_int(columns, 1, widest < ase->frame_count ? widest : ase->frame_count);
+    return render_grid(ase, 0, ase->frame_count, columns);
+}
+
+int plib_aseprite_atlas_page_count(const plib_aseprite_t *const ase)
+{
+    return pick_layout(ase).page_count;
+}
+
+Image plib_aseprite_atlas_page_image(const plib_aseprite_t *const ase, const int page)
+{
+    const atlas_layout_t layout = pick_layout(ase);
+
+    if (page < 0 || page >= layout.page_count)
+    {
+        return (Image){ 0 };
+    }
+
+    const int frames_per_page = layout.columns * layout.rows;
+    const int first_frame = page * frames_per_page;
+    const int frames_left = ase->frame_count - first_frame;
+    return render_grid(ase, first_frame, frames_left < frames_per_page ? frames_left : frames_per_page, layout.columns);
 }
 
 bool plib_aseprite_sprite_from_doc(plib_aseprite_sprite_t *const sprite, plib_aseprite_t *const doc)
@@ -1991,21 +2138,43 @@ bool plib_aseprite_sprite_from_doc(plib_aseprite_sprite_t *const sprite, plib_as
 
     memset(doc, 0, sizeof(*doc));
 
-    sprite->columns = pick_columns(&sprite->doc, 0);
-    Image atlas = plib_aseprite_atlas_image(&sprite->doc, sprite->columns);
-
-    if (atlas.data == NULL)
+    if (!atlas_fits(&sprite->doc) || sprite->doc.width + ASE_ATLAS_PADDING * 2 > ASE_MAX_TEXTURE_SIZE ||
+        sprite->doc.height + ASE_ATLAS_PADDING * 2 > ASE_MAX_TEXTURE_SIZE)
     {
+        TraceLog(LOG_WARNING, "ASEPRITE: %d frames of %dx%d are too large for textures", sprite->doc.frame_count, sprite->doc.width, sprite->doc.height);
         plib_aseprite_sprite_unload(sprite);
         return false;
     }
 
-    sprite->texture = LoadTextureFromImage(atlas);
+    const atlas_layout_t layout = pick_layout(&sprite->doc);
+    sprite->columns = layout.columns;
+    sprite->rows = layout.rows;
+    sprite->pages = (Texture2D *)calloc((size_t)layout.page_count, sizeof(*sprite->pages));
 
-    UnloadImage(atlas);
-
-    if (sprite->texture.id == 0)
+    for (int page = 0; sprite->pages != NULL && page < layout.page_count; ++page)
     {
+        Image image = plib_aseprite_atlas_page_image(&sprite->doc, page);
+
+        if (image.data == NULL)
+        {
+            break;
+        }
+
+        sprite->pages[page] = LoadTextureFromImage(image);
+
+        UnloadImage(image);
+
+        if (sprite->pages[page].id == 0)
+        {
+            break;
+        }
+
+        sprite->page_count += 1;
+    }
+
+    if (sprite->page_count == 0 || sprite->page_count != layout.page_count)
+    {
+        TraceLog(LOG_WARNING, "ASEPRITE: Could not create the sprite's textures");
         plib_aseprite_sprite_unload(sprite);
         return false;
     }
@@ -2028,35 +2197,47 @@ bool plib_aseprite_sprite_load(plib_aseprite_sprite_t *const sprite, const char 
 
 void plib_aseprite_sprite_unload(plib_aseprite_sprite_t *const sprite)
 {
-    if (sprite->texture.id != 0)
+    for (int page = 0; page < sprite->page_count; ++page)
     {
-        UnloadTexture(sprite->texture);
+        UnloadTexture(sprite->pages[page]);
     }
 
+    free(sprite->pages);
     plib_aseprite_unload(&sprite->doc);
     memset(sprite, 0, sizeof(*sprite));
 }
 
-Rectangle plib_aseprite_sprite_frame_rect(const plib_aseprite_sprite_t *const sprite, int frame)
+/** @brief `frame`, or 0 when the sprite has no such frame. */
+static int valid_frame(const plib_aseprite_sprite_t *const sprite, const int frame)
 {
-    if (sprite->columns <= 0)
+    return frame < 0 || frame >= sprite->doc.frame_count ? 0 : frame;
+}
+
+Texture2D plib_aseprite_sprite_frame_texture(const plib_aseprite_sprite_t *const sprite, const int frame)
+{
+    if (sprite->page_count <= 0)
+    {
+        return (Texture2D){ 0 };
+    }
+
+    return sprite->pages[valid_frame(sprite, frame) / (sprite->columns * sprite->rows)];
+}
+
+Rectangle plib_aseprite_sprite_frame_rect(const plib_aseprite_sprite_t *const sprite, const int frame)
+{
+    if (sprite->page_count <= 0)
     {
         return (Rectangle){ 0 };
     }
 
-    if (frame < 0 || frame >= sprite->doc.frame_count)
-    {
-        frame = 0;
-    }
-
-    return atlas_rect(&sprite->doc, sprite->columns, frame);
+    return atlas_rect(&sprite->doc, sprite->columns, valid_frame(sprite, frame) % (sprite->columns * sprite->rows));
 }
 
 void plib_aseprite_sprite_draw(const plib_aseprite_sprite_t *const sprite, const int frame,
                              const Vector2 position, const Vector2 pivot, const float scale,
                              const bool flip_x, const Color tint)
 {
-    if (sprite->texture.id == 0)
+    if (sprite->page_count <= 0)
     {
         return;
     }
@@ -2074,7 +2255,7 @@ void plib_aseprite_sprite_draw(const plib_aseprite_sprite_t *const sprite, const
 
     const Rectangle dest = { position.x, position.y, width * scale, height * scale };
 
-    DrawTexturePro(sprite->texture, source, dest, origin, 0.0f, tint);
+    DrawTexturePro(plib_aseprite_sprite_frame_texture(sprite, frame), source, dest, origin, 0.0f, tint);
 }
 
 /* ======================================================================== */

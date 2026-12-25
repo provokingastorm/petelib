@@ -506,6 +506,60 @@ static void test_builder_validation(void)
     CHECK(plib_behavior_add_impulse(&tree, PLIB_BEHAVIOR_MAX_NODES, NULL) == PLIB_BEHAVIOR_INVALID_NODE);
 }
 
+/** @brief Cooldowns keep their length after an actor has been running for days. */
+static void test_long_session_cooldown(void)
+{
+    static plib_behavior_tree_t tree;
+    static plib_behavior_actor_t actor;
+    test_enemy_t enemy = { 0 };
+
+    plib_behavior_tree_init(&tree);
+
+    const plib_behavior_node_config_t root_config = { .name = "root" };
+    const int root = plib_behavior_add_decider(&tree, PLIB_BEHAVIOR_NODE_PRIORITY, &root_config);
+    const plib_behavior_node_config_t grenade_config = { .name = "grenade", .update = grenade_update, .cooldown_seconds = TEST_GRENADE_COOLDOWN };
+    const int grenade = plib_behavior_add_action(&tree, &grenade_config);
+
+    plib_behavior_add_child(&tree, root, grenade);
+    plib_behavior_set_root(&tree, root);
+
+    /* 0 hours, where the clock drifts and where it used to stand still. */
+    static const double session_hours[] = { 0.0, 73.0, 146.0, 10000.0 };
+
+    for (int index = 0; index < 4; ++index)
+    {
+        plib_behavior_actor_init(&actor, &tree, NULL, &enemy);
+
+        actor.time_seconds = session_hours[index] * 3600.0;
+        enemy.grenade_throws = 0;
+
+        /* Two and a half seconds at 60 ticks a second: throws at 0, 1 and 2. */
+        for (int tick = 0; tick < 150; ++tick)
+        {
+            plib_behavior_actor_tick(&actor, 1.0f / 60.0f);
+        }
+
+        CHECK(enemy.grenade_throws == 3);
+    }
+}
+
+/** @brief An actor that has no tree yet does nothing instead of crashing. */
+static void test_actor_without_tree(void)
+{
+    static plib_behavior_actor_t actor;
+    int path[4];
+
+    memset(&actor, 0, sizeof(actor));
+    CHECK(plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS) == PLIB_BEHAVIOR_STATUS_FAILED);
+    plib_behavior_actor_stop(&actor);
+    CHECK(plib_behavior_actor_get_active_path(&actor, path, 4) == 0);
+    CHECK(!plib_behavior_actor_is_node_active(&actor, 0));
+
+    plib_behavior_actor_init(&actor, NULL, NULL, NULL);
+    CHECK(plib_behavior_actor_tick(&actor, TEST_DELTA_SECONDS) == PLIB_BEHAVIOR_STATUS_FAILED);
+    plib_behavior_actor_stop(&actor);
+}
+
 int main(void)
 {
     test_priority_tags_and_cooldown();
@@ -515,6 +569,8 @@ int main(void)
     test_one_off_random();
     test_non_interruptible();
     test_builder_validation();
+    test_long_session_cooldown();
+    test_actor_without_tree();
 
     printf("%d/%d checks passed\n", checks_run - checks_failed, checks_run);
     return (checks_failed == 0) ? 0 : 1;

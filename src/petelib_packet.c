@@ -39,7 +39,7 @@ void plib_write_bytes(plib_writer_t *const writer, const void *const bytes, cons
         return;
     }
 
-    if (writer->size + count > writer->capacity)
+    if (count > writer->capacity - writer->size)
     {
         writer->overflow = true;
         return;
@@ -141,7 +141,7 @@ void plib_write_color(plib_writer_t *const writer, const Color color)
 
 void plib_write_string(plib_writer_t *const writer, const char *const text, const int max_length)
 {
-    const int limit = max_length < PLIB_PACKET_MAX_STRING ? max_length : PLIB_PACKET_MAX_STRING;
+    const int limit = max_length < 0 ? 0 : (max_length < PLIB_PACKET_MAX_STRING ? max_length : PLIB_PACKET_MAX_STRING);
     const size_t length = text != NULL ? strlen(text) : 0u;
     const int count = length > (size_t)limit ? limit : (int)length;
 
@@ -163,7 +163,7 @@ void plib_reader_init(plib_reader_t *const reader, const unsigned char *const da
 
 const unsigned char *plib_read_take(plib_reader_t *const reader, const int count)
 {
-    if (count < 0 || reader->at + count > reader->size)
+    if (count < 0 || count > reader->size - reader->at)
     {
         reader->overflow = true;
         reader->at = reader->size;

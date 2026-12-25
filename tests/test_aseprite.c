@@ -247,6 +247,56 @@ static void put_linked_cel(buffer_t *const buffer, const int layer, const int fr
     end_chunk(buffer, chunk_start);
 }
 
+/** @brief Tileset 0.  `pixels` may be NULL: the tiles are then only described, not stored. */
+static void put_tileset(buffer_t *const buffer, const unsigned int tile_count,
+                        const unsigned int tile_width, const unsigned int tile_height,
+                        const unsigned char *const pixels, const size_t pixel_bytes)
+{
+    const size_t chunk_start = begin_chunk(buffer, 0x2023);
+
+    put32(buffer, 0);
+    put32(buffer, pixels != NULL ? 2 : 0);
+    put32(buffer, tile_count);
+    put16(buffer, tile_width);
+    put16(buffer, tile_height);
+    put16(buffer, 1);
+    put_zeros(buffer, 14);
+    put_string(buffer, "tiles");
+
+    if (pixels != NULL)
+    {
+        buffer_t compressed;
+        memset(&compressed, 0, sizeof(compressed));
+        put_zlib_stored(&compressed, pixels, pixel_bytes);
+        put32(buffer, (unsigned int)compressed.size);
+        put_bytes(buffer, compressed.data, compressed.size);
+        free(compressed.data);
+    }
+
+    end_chunk(buffer, chunk_start);
+}
+
+#define TILE_X_FLIP 0x20000000u
+
+/** @brief A tilemap cel on layer 0.  `map` holds 4 bytes per tile. */
+static void put_tilemap_cel(buffer_t *const buffer, const int width, const int height,
+                            const unsigned char *const map, const size_t map_bytes)
+{
+    const size_t chunk_start = begin_chunk(buffer, 0x2005);
+
+    put_cel_header(buffer, 0, 0, 0, 255, 3, 0);
+    put16(buffer, (unsigned int)width);
+    put16(buffer, (unsigned int)height);
+    put16(buffer, 32);
+    put32(buffer, 0x1FFFFFFFu);
+    put32(buffer, TILE_X_FLIP);
+    put32(buffer, 0x40000000u);
+    put32(buffer, 0x80000000u);
+    put_zeros(buffer, 10);
+    put_zlib_stored(buffer, map, map_bytes);
+    end_chunk(buffer, chunk_start);
+}
+
 typedef struct test_tag_s
 {
     const char *name;
@@ -599,47 +649,14 @@ static void test_tilemap(void)
 
     memcpy(tiles + 16, tile1, 16);
 
-    const unsigned int x_flip = 0x20000000u;
-    const unsigned char map[8] = { 1, 0, 0, 0, 1, 0, 0, (unsigned char)(x_flip >> 24) };
+    const unsigned char map[8] = { 1, 0, 0, 0, 1, 0, 0, (unsigned char)(TILE_X_FLIP >> 24) };
 
     buffer_t buffer;
     write_header(&buffer, 1, 4, 2, 32, 0);
     begin_frame(&buffer, 100);
-    {
-        const size_t chunk_start = begin_chunk(&buffer, 0x2023);
-
-        put32(&buffer, 0);
-        put32(&buffer, 2);
-        put32(&buffer, 2);
-        put16(&buffer, 2);
-        put16(&buffer, 2);
-        put16(&buffer, 1);
-        put_zeros(&buffer, 14);
-        put_string(&buffer, "tiles");
-        buffer_t compressed;
-        memset(&compressed, 0, sizeof(compressed));
-        put_zlib_stored(&compressed, tiles, sizeof(tiles));
-        put32(&buffer, (unsigned int)compressed.size);
-        put_bytes(&buffer, compressed.data, compressed.size);
-        free(compressed.data);
-        end_chunk(&buffer, chunk_start);
-    }
+    put_tileset(&buffer, 2, 2, 2, tiles, sizeof(tiles));
     put_layer(&buffer, "map", 1, 2, 0, 255);
-    {
-        const size_t chunk_start = begin_chunk(&buffer, 0x2005);
-
-        put_cel_header(&buffer, 0, 0, 0, 255, 3, 0);
-        put16(&buffer, 2);
-        put16(&buffer, 1);
-        put16(&buffer, 32);
-        put32(&buffer, 0x1FFFFFFFu);
-        put32(&buffer, x_flip);
-        put32(&buffer, 0x40000000u);
-        put32(&buffer, 0x80000000u);
-        put_zeros(&buffer, 10);
-        put_zlib_stored(&buffer, map, sizeof(map));
-        end_chunk(&buffer, chunk_start);
-    }
+    put_tilemap_cel(&buffer, 2, 1, map, sizeof(map));
     end_frame(&buffer);
     finish_file(&buffer);
 
@@ -704,6 +721,142 @@ static void test_corrupt_input(void)
 
     free(copy);
     free(buffer.data);
+}
+
+/** @brief Finishes a one-frame document and tries to load it, freeing everything. */
+static bool loads(buffer_t *const buffer)
+{
+    end_frame(buffer);
+    finish_file(buffer);
+
+    plib_aseprite_t ase;
+    const bool loaded = plib_aseprite_load_from_memory(&ase, buffer->data, buffer->size);
+
+    plib_aseprite_unload(&ase);
+    free(buffer->data);
+    return loaded;
+}
+
+/** @brief Tiny files that claim enormous images must be turned away. */
+static void test_size_limits(void)
+{
+    printf("size limits\n");
+    static const unsigned char one_tile[4] = { 1, 0, 0, 0 };
+    buffer_t buffer;
+
+    /* 32768 x 32768 x 4 bytes is exactly 2^32: zero in a 32-bit size. */
+    write_header(&buffer, 1, 64, 64, 32, 0);
+    begin_frame(&buffer, 100);
+    put_layer(&buffer, "a", 1, 0, 0, 255);
+    put_raw_cel(&buffer, 0, 0, 0, 255, 0, 32768, 32768, one_tile, 0); /* no pixels */
+    CHECK(!loads(&buffer));
+
+    /* These tiles take 2^64 + 512 bytes: 512 in a 64-bit size, which is what is stored. */
+    static const unsigned char stored[512] = { 0 };
+
+    write_header(&buffer, 1, 64, 64, 32, 0);
+    begin_frame(&buffer, 100);
+    put_tileset(&buffer, 1173899784u, 65362, 60104, stored, sizeof(stored));
+    CHECK(!loads(&buffer));
+
+    /* A canvas of 17 GB. */
+    write_header(&buffer, 1, 65535, 65535, 32, 0);
+    begin_frame(&buffer, 100);
+    CHECK(!loads(&buffer));
+
+    /* One map entry that expands to a 17 GB tile. */
+    write_header(&buffer, 1, 64, 64, 32, 0);
+    begin_frame(&buffer, 100);
+    put_tileset(&buffer, 2, 65535, 65535, NULL, 0);
+    put_layer(&buffer, "map", 1, 2, 0, 255);
+    put_tilemap_cel(&buffer, 1, 1, one_tile, sizeof(one_tile));
+    CHECK(!loads(&buffer));
+
+    /* The limit counts the whole document: this tile alone is exactly at it. */
+    write_header(&buffer, 1, 64, 64, 32, 0);
+    begin_frame(&buffer, 100);
+    put_tileset(&buffer, 2, 16384, 16384, NULL, 0);
+    put_layer(&buffer, "map", 1, 2, 0, 255);
+    put_tilemap_cel(&buffer, 1, 1, one_tile, sizeof(one_tile));
+    CHECK(!loads(&buffer));
+
+    /* Large but reasonable sizes still load. */
+    write_header(&buffer, 1, 4096, 4096, 32, 0);
+    begin_frame(&buffer, 100);
+    put_tileset(&buffer, 2, 256, 256, NULL, 0);
+    put_layer(&buffer, "map", 1, 2, 0, 255);
+    put_tilemap_cel(&buffer, 1, 1, one_tile, sizeof(one_tile));
+    CHECK(loads(&buffer));
+}
+
+/** @brief Opaque frames of one color each; frame `n` has red = n + 1 at its top-left pixel. */
+static void build_marked_doc(buffer_t *const buffer, const int frames, const int width,
+                             const int height)
+{
+    write_header(buffer, frames, width, height, 32, 0);
+
+    for (int frame = 0; frame < frames; ++frame)
+    {
+        const unsigned char pixel[4] = { (unsigned char)(frame + 1), 0, 0, 255 };
+
+        begin_frame(buffer, 100);
+
+        if (frame == 0)
+        {
+            put_layer(buffer, "a", 1, 0, 0, 255);
+        }
+
+        put_raw_cel(buffer, 0, 0, 0, 255, 0, 1, 1, pixel, sizeof(pixel));
+        end_frame(buffer);
+    }
+
+    finish_file(buffer);
+}
+
+/** @brief Atlas textures stay within what graphics cards accept. */
+static void test_atlas_size(void)
+{
+    printf("atlas size\n");
+    buffer_t buffer;
+    plib_aseprite_t ase;
+
+    /* Tall, thin frames: a square-ish grid would be 24 x 32016. */
+    build_marked_doc(&buffer, 64, 1, 4000);
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
+    free(buffer.data);
+
+    Image atlas = plib_aseprite_atlas_image(&ase, 0);
+
+    CHECK(atlas.data != NULL && atlas.width <= 8192 && atlas.height <= 8192);
+    CHECK(plib_aseprite_atlas_page_count(&ase) == 1);
+
+    /* When one page is enough, it is the same image. */
+    Image page = plib_aseprite_atlas_page_image(&ase, 0);
+
+    CHECK(page.width == atlas.width && page.height == atlas.height);
+    CHECK(page.data != NULL && memcmp(page.data, atlas.data, (size_t)page.width * page.height * 4) == 0);
+    UnloadImage(page);
+    UnloadImage(atlas);
+    CHECK(plib_aseprite_atlas_page_image(&ase, 1).data == NULL);
+    CHECK(plib_aseprite_atlas_page_image(&ase, -1).data == NULL);
+    plib_aseprite_unload(&ase);
+
+    /* Only one of these fits on an 8192 page, so each frame gets its own. */
+    build_marked_doc(&buffer, 2, 4096, 4096);
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
+    free(buffer.data);
+    CHECK(plib_aseprite_atlas_page_count(&ase) == 2);
+
+    for (int frame = 0; frame < 2; ++frame)
+    {
+        page = plib_aseprite_atlas_page_image(&ase, frame);
+
+        CHECK(page.data != NULL && page.width == 4098 && page.height == 4098);
+        CHECK(page.data != NULL && pixel_is(page, 1, 1, frame + 1, 0, 0, 255));
+        UnloadImage(page);
+    }
+
+    plib_aseprite_unload(&ase);
 }
 
 /* ======================================================================== */
@@ -971,6 +1124,8 @@ int main(int argc, char **argv)
     test_indexed_and_grayscale();
     test_tilemap();
     test_corrupt_input();
+    test_size_limits();
+    test_atlas_size();
     test_player();
 
     if (argc > 1 && argv[1][0] != '\0')

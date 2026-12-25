@@ -24,7 +24,8 @@
  * LB / RB preview tags, RT sprint, Start switches view.
  *
  * Assets: pass the folder holding the .ase files as the first argument.  The
- * default is the Wargroove install path baked in by CMake (PLIB_MERCIA_DIR).
+ * default is the folder given to CMake as PETELIB_MERCIA_DIR, or else the
+ * current one.
  * Each .ase may have a Wargroove .meta beside it giving the pivot (feet).
  *
  * `--capture DIR` plays a scripted session with fixed time steps, saves
@@ -45,7 +46,7 @@
 #include "petelib_ui.h"
 
 #ifndef PLIB_MERCIA_DIR
-#define PLIB_MERCIA_DIR "C:/Users/curly/Home/Projects/ai_pixel_art/strategy_game/units/commanders/mercia"
+#define PLIB_MERCIA_DIR ""
 #endif
 
 #define SCREEN_WIDTH 1280
@@ -720,7 +721,7 @@ int main(int argc, char **argv)
     plib_devtools_args_t args;
     plib_devtools_parse_args(argc, argv, NULL, capture_dir, sizeof(capture_dir), &args);
 
-    const char *folder = PLIB_MERCIA_DIR;
+    const char *folder = PLIB_MERCIA_DIR[0] != '\0' ? PLIB_MERCIA_DIR : ".";
 
     for (int index = 1; index < argc; ++index)
     {

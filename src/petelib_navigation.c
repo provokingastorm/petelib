@@ -6,7 +6,6 @@
 #include <string.h>
 
 #define PLIB_NAV_SQRT2 1.41421356f
-#define PLIB_NAV_MAX_RAW_PATH 8192
 
 typedef struct plib_nav_heap_entry_s
 {
@@ -441,49 +440,38 @@ static int find_path(plib_nav_grid_t *grid, Vector3 from, Vector3 to, Vector3 *o
     if (end_cell == start)
         return 0;
 
-    int raw_path[PLIB_NAV_MAX_RAW_PATH], raw_count = 0;
+    /* Turn the parent links around, so they lead from the start to the end (-1).  Reusing them
+     * keeps the path length unlimited. */
+    int *next_cell = nav->parent;
 
-    for (int cell = end_cell; cell >= 0 && raw_count < PLIB_NAV_MAX_RAW_PATH; cell = nav->parent[cell])
+    for (int cell = end_cell, following = -1; cell >= 0;)
     {
-        raw_path[raw_count++] = cell;
-
-        if (cell == start)
-            break;
+        int previous = nav->parent[cell];
+        next_cell[cell] = following;
+        following = cell;
+        cell = previous;
     }
 
-    if (raw_count == 0 || raw_path[raw_count - 1] != start)
-        return 0;
-
-    for (int front = 0, back = raw_count - 1; front < back; ++front, --back)
-    {
-        int swap = raw_path[front];
-        raw_path[front] = raw_path[back];
-        raw_path[back] = swap;
-    }
-
-    int count = 0, index = 1;
+    int count = 0, cell = next_cell[start];
     Vector3 anchor = from;
 
-    while (index < raw_count && count < max_points)
+    while (cell >= 0 && count < max_points)
     {
-        int reach = index;
+        while (next_cell[cell] >= 0 && line_walkable(grid, anchor, center(nav, next_cell[cell], from.y)))
+            cell = next_cell[cell];
 
-        while (reach + 1 < raw_count &&
-               line_walkable(grid, anchor, center(nav, raw_path[reach + 1], from.y)))
-            ++reach;
+        Vector3 waypoint = center(nav, cell, from.y);
 
-        Vector3 waypoint = center(nav, raw_path[reach], from.y);
-
-        if (reach == raw_count - 1 && found)
+        if (cell == goal && found)
             waypoint = to;
 
         out[count++] = waypoint;
         anchor = waypoint;
-        index = reach + 1;
+        cell = next_cell[cell];
     }
 
     if (complete)
-        *complete = found && index >= raw_count;
+        *complete = found && cell < 0;
 
     return count;
 }

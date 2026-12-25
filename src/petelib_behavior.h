@@ -215,10 +215,10 @@ extern "C"
     {
         bool is_active;
         bool has_run;
-        float run_time_seconds;       /**< time in the current run */
-        float last_exit_time_seconds; /**< actor time when it last ended */
-        int active_child;             /**< node index or INVALID_NODE */
-        int active_child_slot;        /**< position in the children list */
+        float run_time_seconds;        /**< time in the current run */
+        double last_exit_time_seconds; /**< actor time when it last ended */
+        int active_child;              /**< node index or INVALID_NODE */
+        int active_child_slot;         /**< position in the children list */
         int sequence_slot;
         unsigned int one_off_used_mask; /**< kept across runs on purpose */
     } plib_behavior_node_state_t;
@@ -230,7 +230,7 @@ extern "C"
         const plib_behavior_style_t *style; /**< may be NULL */
         void *context;
         unsigned int active_tags;
-        float time_seconds;
+        double time_seconds; /**< a float would slow down, then stop, within days */
         float stimulus_remaining_seconds[PLIB_BEHAVIOR_MAX_STIMULI];
         plib_behavior_node_state_t node_states[PLIB_BEHAVIOR_MAX_NODES];
     } plib_behavior_actor_t;
@@ -368,7 +368,7 @@ extern "C"
      * @param actor Actor to run.
      * @param delta_seconds Time step in seconds.
      * @return The root's status (SUCCEEDED / FAILED for one tick when it completes; the next tick
-     *     starts it again).
+     *     starts it again).  FAILED when the actor has no tree.
      */
     plib_behavior_status_t plib_behavior_actor_tick(plib_behavior_actor_t *actor, float delta_seconds);
 

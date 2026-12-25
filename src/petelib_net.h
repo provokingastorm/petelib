@@ -281,7 +281,7 @@ extern "C"
      * @param writer Writer to append to.
      * @param text String to write.  NULL writes an empty string.
      * @param max_length Longest length to write; longer strings are cut.  At most
-     *     #PLIB_PACKET_MAX_STRING.
+     *     #PLIB_PACKET_MAX_STRING; negative counts as 0.
      */
     void plib_write_string(plib_writer_t *writer, const char *text, int max_length);
 

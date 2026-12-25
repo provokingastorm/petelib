@@ -139,8 +139,15 @@ function(petelib_add_game_host host_target module_target)
     endif()
 endfunction()
 
-# --- Tests (off by default so games that include petelib skip them) --------
-option(PETELIB_BUILD_TESTS "Build petelib's test programs" ON)
+# --- Tests (on when petelib is configured on its own; off by default when a
+# game includes it) ---------------------------------------------------------
+if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(_petelib_tests_default ON)
+else()
+    set(_petelib_tests_default OFF)
+endif()
+
+option(PETELIB_BUILD_TESTS "Build petelib's test programs" ${_petelib_tests_default})
 
 if (PETELIB_BUILD_TESTS)
     enable_testing()
@@ -159,6 +166,21 @@ if (PETELIB_BUILD_TESTS)
     endif()
 
     add_test(NAME petelib_behavior COMMAND petelib_test_behavior)
+
+    add_executable(petelib_test_math tests/test_math.c)
+    target_link_libraries(petelib_test_math PRIVATE petelib)
+    set_target_properties(petelib_test_math PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+    )
+    if (MSVC)
+        target_compile_options(petelib_test_math PRIVATE /W4)
+    else()
+        target_compile_options(petelib_test_math PRIVATE
+            -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME petelib_math COMMAND petelib_test_math)
 
     add_executable(petelib_test_plugin tests/test_plugin.c)
     target_link_libraries(petelib_test_plugin PRIVATE petelib)
@@ -221,9 +243,9 @@ if (PETELIB_BUILD_TESTS)
     add_test(NAME petelib_navigation COMMAND petelib_test_navigation)
 
     # Aseprite importer.  The checks build their own .ase files in memory;
-    # the real-file checks and the demo use Mercia from a Wargroove install.
-    set(PETELIB_MERCIA_DIR
-        "C:/Users/curly/Home/Projects/ai_pixel_art/strategy_game/units/commanders/mercia"
+    # the real-file checks and the demo use Mercia from a Wargroove install:
+    #     cmake -DPETELIB_MERCIA_DIR=path/to/units/commanders/mercia ...
+    set(PETELIB_MERCIA_DIR ""
         CACHE PATH "Folder holding battle_mercia.ase and map_mercia.ase (empty skips those checks)")
 
     add_executable(petelib_test_aseprite tests/test_aseprite.c)
@@ -239,7 +261,7 @@ if (PETELIB_BUILD_TESTS)
             -Wall -Wextra -Wpedantic)
     endif()
 
-    if (EXISTS "${PETELIB_MERCIA_DIR}/map_mercia.ase")
+    if (PETELIB_MERCIA_DIR AND EXISTS "${PETELIB_MERCIA_DIR}/map_mercia.ase")
         add_test(NAME petelib_aseprite
                  COMMAND petelib_test_aseprite "${PETELIB_MERCIA_DIR}")
     else()

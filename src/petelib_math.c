@@ -48,5 +48,7 @@ float plib_random_float_range(const float min_value, const float max_value)
 
 bool plib_random_chance(const float probability)
 {
-    return plib_random_float_range(0.0f, 1.0f) < probability;
+    /* The roll stays below 1, so a probability of 1 always succeeds. */
+    const float roll = (float)GetRandomValue(0, PLIB_RANDOM_RESOLUTION - 1) / (float)PLIB_RANDOM_RESOLUTION;
+    return roll < probability;
 }
