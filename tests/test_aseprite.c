@@ -1,7 +1,9 @@
-/*
- * test_aseprite.c - checks for petelib's Aseprite loader and tag player.
- * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_aseprite.
- * Exits with 0 when every check passes.
+/**
+ * @file test_aseprite.c
+ * @brief Checks for petelib's Aseprite loader and tag player.
+ *
+ * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_aseprite. Exits
+ * with 0 when every check passes.
  *
  * Most checks build small .ase files in memory, so every feature is covered
  * without fixture files: color depths, raw / compressed / linked / tilemap
@@ -204,7 +206,7 @@ static unsigned int adler32(const unsigned char *const data, const size_t size)
     return (s << 16) | a;
 }
 
-/* A zlib stream made of one stored block (no compression). */
+/** @brief A zlib stream made of one stored block (no compression). */
 static void put_zlib_stored(buffer_t *const b, const unsigned char *const data, const size_t size)
 {
     put8(b, 0x78);
@@ -304,15 +306,19 @@ static bool pixel_is(const Image image, const int x, const int y, const int r, c
 /* Synthetic documents                                                       */
 /* ======================================================================== */
 
-/*
- * 4x2 RGBA, 3 frames (100, 200, 50 ms), layers:
- *   0 bg      opaque red everywhere (raw cel; frames 1 and 2 link to frame 0)
- *   1 top     layer opacity 128.  Frame 0: blue, green at (1,0) - a fixed
- *             Huffman zlib stream.  Frame 1: the same pair at x = -1 (clipped)
- *             as a stored zlib stream.  Frame 2: z-index -1 so bg covers it.
- *   2 hidden  invisible layer, white
- *   3 grp     invisible group
- *   4 inside  visible child of the hidden group, white
+/**
+ * @brief Builds a 4x2 RGBA document with 3 frames (100, 200, 50 ms).
+ *
+ * Layers:
+ * @verbatim
+ * 0 bg      opaque red everywhere (raw cel; frames 1 and 2 link to frame 0)
+ * 1 top     layer opacity 128.  Frame 0: blue, green at (1,0) - a fixed
+ *           Huffman zlib stream.  Frame 1: the same pair at x = -1 (clipped)
+ *           as a stored zlib stream.  Frame 2: z-index -1 so bg covers it.
+ * 2 hidden  invisible layer, white
+ * 3 grp     invisible group
+ * 4 inside  visible child of the hidden group, white
+ * @endverbatim
  */
 static void build_rgba_doc(buffer_t *const b)
 {
@@ -771,7 +777,7 @@ static void test_player(void)
 /* The real Mercia files                                                     */
 /* ======================================================================== */
 
-/* Bounding box of the opaque pixels. */
+/** @brief Bounding box of the opaque pixels. */
 static Rectangle opaque_bounds(const Image image)
 {
     int min_x = image.width, min_y = image.height, max_x = -1, max_y = -1;

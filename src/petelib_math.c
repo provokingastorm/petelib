@@ -1,5 +1,6 @@
-/*
- * petelib_math.c - vector and random helpers on top of raylib.
+/**
+ * @file petelib_math.c
+ * @brief Vector and random helpers on top of raylib.
  */
 
 #include <math.h>

@@ -1,7 +1,9 @@
-/*
- * test_input.c - checks for petelib's input mapper.
- * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_input.
- * Exits with 0 when every check passes.
+/**
+ * @file test_input.c
+ * @brief Checks for petelib's input mapper.
+ *
+ * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_input. Exits with
+ * 0 when every check passes.
  *
  * Devices are faked: each test builds plib_input_frame_t values and feeds
  * them to plib_input_apply, which is everything plib_input_poll does after
@@ -112,7 +114,7 @@ static plib_input_frame_t stick(const float x, const float y)
     return frame;
 }
 
-/* A press latches until a step sees it, and only the edge counts. */
+/** @brief A press latches until a step sees it, and only the edge counts. */
 static void test_presses_latch(void)
 {
     plib_input_t input;
@@ -143,7 +145,7 @@ static void test_presses_latch(void)
     CHECK(!plib_input_pressed(&input, -1) && !plib_input_held(&input, PLIB_INPUT_MAX_BUTTONS));
 }
 
-/* Directions from buttons; a deflected stick replaces each axis. */
+/** @brief Directions from buttons; a deflected stick replaces each axis. */
 static void test_move(void)
 {
     plib_input_t input;
@@ -166,7 +168,7 @@ static void test_move(void)
     CHECK(input.move.x == 0.4f && input.move.y == 1.0f);
 }
 
-/* Menus: a firm flick presses a direction once, not every frame. */
+/** @brief Menus: a firm flick presses a direction once, not every frame. */
 static void test_stick_flicks(void)
 {
     plib_input_t input;
@@ -187,7 +189,7 @@ static void test_stick_flicks(void)
     CHECK(plib_input_pressed(&input, BUTTON_UP) && !plib_input_pressed(&input, BUTTON_DOWN));
 }
 
-/* Prompts follow whichever device was used last. */
+/** @brief Prompts follow whichever device was used last. */
 static void test_device_tracking(void)
 {
     plib_input_t input;
@@ -207,7 +209,7 @@ static void test_device_tracking(void)
     CHECK(input.using_gamepad);
 }
 
-/* A game without direction buttons, and a zero config, are safe. */
+/** @brief A game without direction buttons, and a zero config, are safe. */
 static void test_no_directions(void)
 {
     const plib_input_config_t bare =

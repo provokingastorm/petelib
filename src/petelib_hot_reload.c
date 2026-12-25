@@ -1,5 +1,6 @@
-/*
- * petelib_hot_reload.c - shared library hot reloading (Windows and POSIX).
+/**
+ * @file petelib_hot_reload.c
+ * @brief Shared library hot reloading (Windows and POSIX).
  *
  * Deliberately does not include raylib.h: windows.h declares names that
  * clash with raylib's (Rectangle, CloseWindow, DrawText, ...).
@@ -129,7 +130,11 @@ static const char *get_library_error(void)
 /* Helpers                                                                    */
 /* ========================================================================== */
 
-/* Copies a file byte for byte.  Fails while the linker still holds it. */
+/**
+ * @brief Copies a file byte for byte.
+ *
+ * Fails while the linker still holds it.
+ */
 static bool copy_file(const char *const from_path, const char *const to_path)
 {
     FILE *const source = fopen(from_path, "rb");
@@ -172,7 +177,7 @@ static bool copy_file(const char *const from_path, const char *const to_path)
     return is_ok;
 }
 
-/* "dir/game.dll" + 3 -> "dir/game_hot_3.dll". */
+/** @brief Builds the copy's path: "dir/game.dll" + 3 -> "dir/game_hot_3.dll". */
 static bool make_copy_path(const char *const source_path, const int copy_number,
                            char *const out_path, const size_t out_size)
 {
@@ -190,8 +195,11 @@ static bool make_copy_path(const char *const source_path, const int copy_number,
     return written > 0 && (size_t)written < out_size;
 }
 
-/* Copies, loads and resolves the entry point of the current build.  On
- * success the module switches to it and the previous build is released. */
+/**
+ * @brief Copies, loads and resolves the entry point of the current build.
+ *
+ * On success the module switches to it and the previous build is released.
+ */
 static bool load_current_build(plib_hot_module_t *const module, const long long write_time)
 {
     char copy_path[PLIB_HOT_RELOAD_MAX_PATH];

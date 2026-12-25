@@ -1,8 +1,6 @@
-/*
- * petelib_math.h
- * ----------------------------------------------------------------------------
- * Small Vector2 helpers and random helpers built on raylib's RNG.
- * ----------------------------------------------------------------------------
+/**
+ * @file petelib_math.h
+ * @brief Small Vector2 helpers and random helpers built on raylib's RNG.
  */
 
 #ifndef PETELIB_MATH_H
@@ -17,22 +15,49 @@ extern "C"
 {
 #endif
 
-    /* Unit vector pointing in the direction of an angle in radians. */
+    /**
+     * @brief Unit vector pointing in the direction of an angle.
+     * @param angle_radians Angle in radians.
+     * @return The unit vector.
+     */
     Vector2 plib_vector2_from_angle(float angle_radians);
 
-    /* Unit vector rotated 90 degrees clockwise (screen space) from the input. */
+    /**
+     * @brief Unit vector rotated 90 degrees clockwise (screen space) from the input.
+     * @param direction Vector to rotate.
+     * @return The rotated vector.
+     */
     Vector2 plib_vector2_perpendicular(Vector2 direction);
 
-    /* Returns the normalized vector, or a zero vector when the input is ~zero. */
+    /**
+     * @brief Normalizes a vector without dividing by zero.
+     * @param vector Vector to normalize.
+     * @return The normalized vector, or a zero vector when the input is ~zero.
+     */
     Vector2 plib_vector2_safe_normalize(Vector2 vector);
 
-    /* Reduces a velocity towards zero using a simple linear decay. */
+    /**
+     * @brief Reduces a velocity towards zero using a simple linear decay.
+     * @param velocity Current velocity.
+     * @param decay_per_second Decay rate per second.
+     * @param delta_seconds Time step in seconds.
+     * @return The reduced velocity.
+     */
     Vector2 plib_decay_velocity(Vector2 velocity, float decay_per_second, float delta_seconds);
 
-    /* Returns a random float in [min_value, max_value] using raylib's RNG. */
+    /**
+     * @brief Random float in [min_value, max_value] using raylib's RNG.
+     * @param min_value Lower bound.
+     * @param max_value Upper bound.
+     * @return The random value.
+     */
     float plib_random_float_range(float min_value, float max_value);
 
-    /* Returns true with the given probability (0.0 .. 1.0). */
+    /**
+     * @brief Rolls a chance.
+     * @param probability Probability of success (0.0 .. 1.0).
+     * @return true with the given probability.
+     */
     bool plib_random_chance(float probability);
 
 #ifdef __cplusplus

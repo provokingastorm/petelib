@@ -1,15 +1,16 @@
-/*
- * petelib_aseprite.c - Aseprite document loader, atlas and tag player (see
+/**
+ * @file petelib_aseprite.c
+ * @brief Aseprite document loader, atlas and tag player (see
  * petelib_aseprite.h).
- *
- * File format reference:
- *   https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md
  *
  * Loading runs in two passes.  The first walks the chunks and keeps every
  * cel's bytes exactly as stored (indexed, grayscale or RGBA; tile ids for
  * tilemaps).  The second, once the palette and tilesets are known, converts
  * all of them to RGBA8, resolves linked cels and sorts each frame's cels
  * into draw order.
+ *
+ * @see File format reference:
+ * https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md
  */
 
 #include "petelib_aseprite.h"
@@ -153,7 +154,13 @@ static int huffman_decode(inflate_t *const s, const huffman_t *const h)
     return -1;
 }
 
-/* Returns 0 for a complete code, > 0 incomplete, < 0 over-subscribed. */
+/**
+ * @brief Builds a decoding table from code lengths.
+ * @param[out] h Receives the table.
+ * @param lengths Code length of each symbol.
+ * @param n Number of symbols.
+ * @return 0 for a complete code, > 0 incomplete, < 0 over-subscribed.
+ */
 static int huffman_build(huffman_t *const h, const short *const lengths, const int n)
 {
     short offsets[16];
@@ -394,7 +401,7 @@ static void inflate_dynamic(inflate_t *const s)
     inflate_codes(s, &lencode, &distcode);
 }
 
-/* Inflates a zlib stream into exactly out_size bytes. */
+/** @brief Inflates a zlib stream into exactly out_size bytes. */
 static bool zlib_inflate(const unsigned char *const in, const size_t in_size,
                          unsigned char *const out, const size_t out_size)
 {
@@ -551,7 +558,7 @@ static void read_skip(reader_t *const r, const size_t count)
     }
 }
 
-/* A WORD length followed by UTF-8 bytes; truncated to fit `out`. */
+/** @brief A WORD length followed by UTF-8 bytes; truncated to fit `out`. */
 static void read_string(reader_t *const r, char *const out, const size_t out_size)
 {
     const size_t length = read_u16(r);
@@ -570,15 +577,15 @@ static void read_string(reader_t *const r, char *const out, const size_t out_siz
 /* Loading                                                                   */
 /* ======================================================================== */
 
-/* Extra per-cel state that only exists while loading. */
+/** @brief Extra per-cel state that only exists while loading. */
 typedef struct cel_load_s
 {
-    int linked_frame; /* CEL_LINKED: the frame whose cel this one reuses */
+    int linked_frame; /**< CEL_LINKED: the frame whose cel this one reuses */
     unsigned int tile_id_mask;
     unsigned int x_flip_mask;
     unsigned int y_flip_mask;
     unsigned int diagonal_flip_mask;
-    bool tilemap; /* pixels hold 32-bit tile entries, width/height in tiles */
+    bool tilemap; /**< pixels hold 32-bit tile entries, width/height in tiles */
 } cel_load_t;
 
 typedef struct loader_s
@@ -1047,7 +1054,7 @@ static void parse_tileset(loader_t *const l, reader_t *const r, const size_t chu
     r->pos += compressed;
 }
 
-/* Raw pixels of the file's color depth -> RGBA8. */
+/** @brief Raw pixels of the file's color depth -> RGBA8. */
 static unsigned char *to_rgba(const plib_aseprite_t *const ase, const unsigned char *const src,
                               const size_t pixel_count, const bool keep_index_opaque)
 {
@@ -1086,7 +1093,7 @@ static unsigned char *to_rgba(const plib_aseprite_t *const ase, const unsigned c
     return dst;
 }
 
-/* Expands a tilemap cel (tile entries) into an RGBA image. */
+/** @brief Expands a tilemap cel (tile entries) into an RGBA image. */
 static unsigned char *tilemap_to_rgba(const plib_aseprite_t *const ase,
                                       const plib_aseprite_cel_t *const cel,
                                       const cel_load_t *const info, int *const out_width,
@@ -1174,7 +1181,7 @@ static int compare_cels(const void *const a, const void *const b)
     return ca->layer < cb->layer ? -1 : (ca->layer > cb->layer ? 1 : 0);
 }
 
-/* Second pass: everything to RGBA, links resolved, cels in draw order. */
+/** @brief Second pass: everything to RGBA, links resolved, cels in draw order. */
 static bool finish_load(loader_t *const l)
 {
     plib_aseprite_t *const ase = l->ase;
@@ -1565,7 +1572,7 @@ static int mul_un8(const int a, const int b)
     return ((t >> 8) + t) >> 8;
 }
 
-/* Aseprite's normal blend, straight (non-premultiplied) alpha. */
+/** @brief Aseprite's normal blend, straight (non-premultiplied) alpha. */
 static void blend_normal(unsigned char *const dst, const unsigned char *const src,
                          const int opacity)
 {
@@ -1862,7 +1869,11 @@ bool plib_aseprite_anim_set(plib_aseprite_anim_t *const anim, const plib_aseprit
     return true;
 }
 
-/* Moves to the next frame.  Returns false when a finite animation ends. */
+/**
+ * @brief Moves to the next frame.
+ * @param anim Player to advance.
+ * @return false when a finite animation ends.
+ */
 static bool anim_advance(plib_aseprite_anim_t *const anim)
 {
     const bool ping_pong = anim->direction == PLIB_ASEPRITE_PING_PONG ||

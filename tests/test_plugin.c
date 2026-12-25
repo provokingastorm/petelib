@@ -1,7 +1,9 @@
-/*
- * test_plugin.c - checks for petelib's plugin registry (static plugins).
- * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_plugin.
- * Exits with 0 when every check passes.
+/**
+ * @file test_plugin.c
+ * @brief Checks for petelib's plugin registry (static plugins).
+ *
+ * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_plugin. Exits
+ * with 0 when every check passes.
  */
 
 #include <stdio.h>
@@ -12,7 +14,7 @@
 static int checks_run = 0;
 static int checks_failed = 0;
 
-/* The host: a log of hook calls, plus a services table. */
+/** @brief The host: a log of hook calls, plus a services table. */
 typedef struct test_host_s
 {
     char log[64];
@@ -47,7 +49,7 @@ static void record(const plib_plugin_context_t *const context, const char letter
     }
 }
 
-/* Plugin APIs: each just reports a number. */
+/** @brief Plugin APIs: each just reports a number. */
 typedef struct test_api_s
 {
     int (*value)(void);
@@ -90,7 +92,7 @@ static void unload_a(const plib_plugin_context_t *const context)
     record(context, 'a');
 }
 
-/* B needs A: it can reach A's API and the host services while loading. */
+/** @brief B needs A: it can reach A's API and the host services while loading. */
 static bool load_b(const plib_plugin_context_t *const context)
 {
     record(context, 'B');

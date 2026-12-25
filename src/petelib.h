@@ -1,32 +1,32 @@
-/*
- * petelib.h
- * ----------------------------------------------------------------------------
+/**
+ * @file petelib.h
+ * @brief Umbrella header: include it to get every petelib module.
+ *
  * Small C99 utility library shared by the raylib remakes.  It sits on top of
  * raylib and below the games: math, randomness, text drawing and AI helpers
  * that are not tied to any one game.
  *
- * This is the umbrella header: include it to get every module, or include a
- * single module header directly.
+ * Include this header to get every module, or include a single module header
+ * directly:
  *
- *   petelib_synth.h       procedural audio synthesis
- *   petelib_math.h        Vector2 helpers, random floats and chance rolls
- *   petelib_navigation.h  generic grid navigation and A* plugin
- *   petelib_ui.h          UI drawing: shadowed / aligned text
- *   petelib_behavior.h    Halo 2 style behavior trees
- *   petelib_console.h     in-game command prompt and history
- *   petelib_devtools.h    shared CLI and screenshot helpers
- *   petelib_hot_reload.h  reloading game code from a shared library
- *   petelib_game_module.h common hot-reload game module interface
- *   petelib_plugin.h      subsystems as static or shared library plugins
- *   petelib_net.h         UDP sockets, packet helpers, and a headless clock
- *   petelib_input.h       keyboard + gamepads -> one virtual pad
- *   petelib_aseprite.h    Aseprite (.ase) loader, sprite atlas and tag player
+ * - petelib_synth.h: procedural audio synthesis
+ * - petelib_math.h: Vector2 helpers, random floats and chance rolls
+ * - petelib_navigation.h: generic grid navigation and A* plugin
+ * - petelib_ui.h: UI drawing: shadowed / aligned text
+ * - petelib_behavior.h: Halo 2 style behavior trees
+ * - petelib_console.h: in-game command prompt and history
+ * - petelib_devtools.h: shared CLI and screenshot helpers
+ * - petelib_hot_reload.h: reloading game code from a shared library
+ * - petelib_game_module.h: common hot-reload game module interface
+ * - petelib_plugin.h: subsystems as static or shared library plugins
+ * - petelib_net.h: UDP sockets, packet helpers, and a headless clock
+ * - petelib_input.h: keyboard + gamepads -> one virtual pad
+ * - petelib_aseprite.h: Aseprite (.ase) loader, sprite atlas and tag player
  *
- * Conventions (same as the games)
- *   - Every public identifier is snake_case with a `plib_` prefix.
- *   - Tiny value types (Vector2, Color, int, float) are passed by value.
- *   - No game specific constants: anything tunable is a parameter.
- * ----------------------------------------------------------------------------
+ * @par Conventions (same as the games)
+ * - Every public identifier is snake_case with a `plib_` prefix.
+ * - Tiny value types (Vector2, Color, int, float) are passed by value.
+ * - No game specific constants: anything tunable is a parameter.
  */
 
 #ifndef PETELIB_H
@@ -47,7 +47,12 @@
 #include "petelib_input.h"
 #include "petelib_aseprite.h"
 
-/* Test check helper. The caller supplies checks_run and checks_failed counters. */
+/**
+ * @brief Test check helper.
+ *
+ * The caller supplies `checks_run` and `checks_failed` counters.
+ * @param condition Expression that must be true for the check to pass.
+ */
 #define CHECK(condition)                                                           \
     do                                                                             \
     {                                                                              \

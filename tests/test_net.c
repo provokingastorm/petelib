@@ -1,8 +1,9 @@
-/*
- * test_net.c - checks for petelib's packet module and UDP sockets.
- * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_net.
- * Exits with 0 when every check passes.  The socket checks talk to
- * 127.0.0.1 only.
+/**
+ * @file test_net.c
+ * @brief Checks for petelib's packet module and UDP sockets.
+ *
+ * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_net. Exits with 0
+ * when every check passes.  The socket checks talk to 127.0.0.1 only.
  */
 
 #include <math.h>
@@ -114,7 +115,7 @@ static void test_overflow_and_bad_input(void)
     CHECK(text[0] == '\0' && r.overflow);
 }
 
-/* Batch: collects what it "sends". */
+/** @brief Batch: collects what it "sends". */
 typedef struct sent_s
 {
     int count;

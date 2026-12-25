@@ -1,3 +1,8 @@
+/**
+ * @file petelib_console.c
+ * @brief In-game command prompt and history (see petelib_console.h).
+ */
+
 #include "petelib_console.h"
 
 #include <stddef.h>
@@ -97,8 +102,12 @@ static bool is_quote(char c)
     return c == '\'' || c == '"';
 }
 
-/* The write cursor never overtakes the read cursor. Consume the delimiter
- * before writing a terminator, even for a word without quotes or escapes. */
+/**
+ * @brief Splits a line into words in place.
+ *
+ * The write cursor never overtakes the read cursor.  Consume the delimiter before writing a
+ * terminator, even for a word without quotes or escapes.
+ */
 static const char *parse_line(char *line, const char **words, int *count)
 {
     char *write = line;

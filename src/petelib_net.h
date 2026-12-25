@@ -1,18 +1,18 @@
-/*
- * petelib_net.h
- * ----------------------------------------------------------------------------
- * UDP networking and packet serialization: non-blocking datagram sockets on
- * Winsock or BSD sockets, IPv4 addresses, a headless wall clock, packet
- * readers and writers, datagram batches, and a reliable message channel.
+/**
+ * @file petelib_net.h
+ * @brief UDP networking and packet serialization.
+ *
+ * Non-blocking datagram sockets on Winsock or BSD sockets, IPv4 addresses, a
+ * headless wall clock, packet readers and writers, datagram batches, and a
+ * reliable message channel.
  *
  * The socket implementation is kept independent of raylib because windows.h
  * (pulled in by winsock2.h) clashes with raylib names.  Packet helpers use
  * raylib's Vector3 and Color types.  petelib_net.c defines
- * PETELIB_NET_NO_PACKET_API so its socket implementation only sees the UDP
+ * `PETELIB_NET_NO_PACKET_API` so its socket implementation only sees the UDP
  * declarations.
  *
- * Programs that use it link ws2_32 on Windows; petelib's CMake does that.
- * ----------------------------------------------------------------------------
+ * @note Programs that use it link ws2_32 on Windows; petelib's CMake does that.
  */
 
 #ifndef PETELIB_NET_H
@@ -29,7 +29,7 @@ extern "C"
 {
 #endif
 
-    /* An IPv4 address and port, both in host byte order. */
+    /** @brief An IPv4 address and port, both in host byte order. */
     typedef struct plib_net_address_s
     {
         unsigned int host;
@@ -42,46 +42,90 @@ extern "C"
         bool open;
     } plib_net_socket_t;
 
-    /* Opens a non-blocking UDP socket bound to `port` on every interface
-     * (0 = let the system pick one), with 1 MB send and receive buffers so a
-     * burst of datagrams is not dropped.  False on failure. */
+    /**
+     * @brief Opens a non-blocking UDP socket on every interface.
+     *
+     * The socket gets 1 MB send and receive buffers so a burst of datagrams is not dropped.
+     * @param[out] socket Socket to open.
+     * @param port Port to bind (0 = let the system pick one).
+     * @return true on success, false on failure.
+     */
     bool plib_net_socket_open(plib_net_socket_t *socket, unsigned short port);
     void plib_net_socket_close(plib_net_socket_t *socket);
 
-    /* Sends one datagram.  False if the system refused it. */
+    /**
+     * @brief Sends one datagram.
+     * @param socket Socket to send from.
+     * @param to Destination address.
+     * @param data The datagram's bytes.
+     * @param size Size of `data` in bytes.
+     * @return false if the system refused it.
+     */
     bool plib_net_send(plib_net_socket_t *socket, const plib_net_address_t *to, const void *data,
                      int size);
 
-    /* Reads one waiting datagram.  Returns its size, or -1 when nothing is
-     * waiting (or on error). */
+    /**
+     * @brief Reads one waiting datagram.
+     * @param socket Socket to read from.
+     * @param[out] from Receives the sender's address.
+     * @param[out] buffer Receives the datagram.
+     * @param capacity Size of `buffer` in bytes.
+     * @return The datagram's size, or -1 when nothing is waiting (or on error).
+     */
     int plib_net_receive(plib_net_socket_t *socket, plib_net_address_t *from, void *buffer, int capacity);
 
-    /* "host", "host:port", "1.2.3.4" or "1.2.3.4:port" -> address ("" and
-     * ":port" mean this machine).  Uses `default_port` when none is given.
-     * False if the name does not resolve. */
+    /**
+     * @brief Turns text into an address.
+     * @param text "host", "host:port", "1.2.3.4" or "1.2.3.4:port" ("" and ":port" mean this
+     *     machine).
+     * @param default_port Used when `text` gives no port.
+     * @param[out] out Receives the address.
+     * @return false if the name does not resolve.
+     */
     bool plib_net_resolve(const char *text, unsigned short default_port, plib_net_address_t *out);
 
     bool plib_net_address_equal(plib_net_address_t a, plib_net_address_t b);
 
-    /* "1.2.3.4:27960" */
+    /**
+     * @brief Formats an address like "1.2.3.4:27960".
+     * @param address Address to format.
+     * @param[out] buffer Receives the text.
+     * @param buffer_size Size of `buffer` in bytes.
+     */
     void plib_net_address_text(plib_net_address_t address, char *buffer, int buffer_size);
 
-    /* The machine's own IPv4 addresses on the local network (loopback left
-     * out), for a host's "tell your friends to join ..." line.  Returns how
-     * many were written; their ports are 0. */
+    /**
+     * @brief The machine's own IPv4 addresses on the local network (loopback left out).
+     *
+     * For a host's "tell your friends to join ..." line.
+     * @param[out] out Receives the addresses; their ports are 0.
+     * @param capacity Capacity of `out`.
+     * @return How many were written.
+     */
     int plib_net_local_addresses(plib_net_address_t *out, int capacity);
 
-    /* Monotonic wall clock seconds and a sleep.  Unlike raylib's GetTime and
-     * WaitTime they work in headless programs, which have no window. */
+    /**
+     * @brief Monotonic wall clock.
+     *
+     * Unlike raylib's GetTime it works in headless programs, which have no window.
+     * @return The time in seconds.
+     */
     double plib_net_time_seconds(void);
+
+    /**
+     * @brief Sleeps.
+     *
+     * Unlike raylib's WaitTime it works in headless programs, which have no window.
+     * @param seconds Time to sleep in seconds.
+     */
     void plib_net_sleep_seconds(double seconds);
 
 #ifndef PETELIB_NET_NO_PACKET_API
 
-#define PLIB_PACKET_MAX_DATAGRAM 1200 /* stays under every common MTU     */
-#define PLIB_PACKET_MAX_STRING 255    /* strings carry a one byte length  */
-#define PLIB_RELIABLE_CAPACITY 64     /* unacknowledged messages kept     */
-#define PLIB_RELIABLE_MAX_BYTES 255   /* payload of one message           */
+#define PLIB_PACKET_MAX_DATAGRAM 1200 /**< stays under every common MTU */
+#define PLIB_PACKET_MAX_STRING 255    /**< strings carry a one byte length */
+#define PLIB_RELIABLE_CAPACITY 64     /**< unacknowledged messages kept */
+#define PLIB_RELIABLE_MAX_BYTES 255   /**< payload of one message */
 
     /* ====================================================================== */
     /* Packet writer and reader                                               */

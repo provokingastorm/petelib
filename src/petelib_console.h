@@ -1,4 +1,10 @@
-/* In-game command prompt. Update it before gameplay input and draw it last. */
+/**
+ * @file petelib_console.h
+ * @brief In-game command prompt.
+ *
+ * Update it before gameplay input and draw it last.
+ */
+
 #ifndef PETELIB_CONSOLE_H
 #define PETELIB_CONSOLE_H
 
@@ -17,7 +23,13 @@ extern "C" {
 
     typedef struct plib_console_s plib_console_t;
 
-    /* argv excludes the command name and is valid only during the callback. */
+    /**
+     * @brief Callback that runs a console command.
+     * @param console The console running the command.
+     * @param argc Number of arguments, excluding the command name.
+     * @param argv The arguments.  Excludes the command name and is valid only during the callback.
+     * @param user The pointer given to plib_console_register.
+     */
     typedef void (*plib_console_command_fn)(plib_console_t *console, int argc,
                                           const char *const *argv, void *user);
 
@@ -28,7 +40,7 @@ extern "C" {
         void *user;
     } plib_console_command_t;
 
-    /* Caller-owned storage. Treat fields as private. */
+    /** @brief Caller-owned storage.  Treat fields as private. */
     struct plib_console_s
     {
         plib_console_command_t commands[PLIB_CONSOLE_MAX_COMMANDS];
@@ -47,27 +59,51 @@ extern "C" {
 
     void plib_console_init(plib_console_t *console);
 
-    /* Names are case sensitive and use letters, digits, '_' or '-'.
+    /**
+     * @brief Registers a command.
+     *
      * Registering an existing name replaces its callback and user pointer.
-     * Returns false on invalid input or when the command table is full. */
+     * @param console Console to add the command to.
+     * @param name Command name.  Case sensitive; uses letters, digits, '_' or '-'.
+     * @param call Callback that runs the command.
+     * @param user Passed through to `call`.
+     * @return false on invalid input or when the command table is full.
+     */
     bool plib_console_register(plib_console_t *console, const char *name,
                              plib_console_command_fn call, void *user);
 
-    /* Runs a line and returns true if it dispatches a command. Whitespace
-     * separates words, quotes group them, and argv[argc] is NULL.
-     * Use backslash to escape whitespace, quotes, or another backslash
-     * outside single quotes. No raylib window is required. */
+    /**
+     * @brief Runs a line.
+     *
+     * Whitespace separates words, quotes group them, and `argv[argc]` is NULL.  Use backslash to
+     * escape whitespace, quotes, or another backslash outside single quotes.  No raylib window is
+     * required.
+     * @param console Console to run the line on.
+     * @param line The command line.
+     * @return true if it dispatches a command.
+     */
     bool plib_console_execute(plib_console_t *console, const char *line);
 
-    /* Adds output up to the first newline or the line's storage limit. */
+    /**
+     * @brief Adds output up to the first newline or the line's storage limit.
+     * @param console Console to print to.
+     * @param line Text to add.
+     */
     void plib_console_print(plib_console_t *console, const char *line);
 
-    /* Call once per frame. Returns true when the console owns keyboard input,
-     * including the frame it closes. Tilde toggles, Up/Down recall history,
-     * Backspace edits, and Enter runs the line. */
+    /**
+     * @brief Handles the console's keyboard input.  Call once per frame.
+     *
+     * Tilde toggles, Up/Down recall history, Backspace edits, and Enter runs the line.
+     * @param console Console to update.
+     * @return true when the console owns keyboard input, including the frame it closes.
+     */
     bool plib_console_update(plib_console_t *console);
 
-    /* Call inside BeginDrawing/EndDrawing to draw the overlay when open. */
+    /**
+     * @brief Draws the overlay when open.  Call inside BeginDrawing/EndDrawing.
+     * @param console Console to draw.
+     */
     void plib_console_draw(const plib_console_t *console);
 
 #ifdef __cplusplus

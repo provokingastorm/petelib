@@ -208,7 +208,7 @@ if (PETELIB_BUILD_TESTS)
     # Aseprite importer.  The checks build their own .ase files in memory;
     # the real-file checks and the demo use Mercia from a Wargroove install.
     set(PETELIB_MERCIA_DIR
-        "C:/Program Files (x86)/Steam/steamapps/common/Wargroove/modpacker_bin/original_assets/image/units/commanders/mercia"
+        "C:/Users/curly/Home/Projects/ai_pixel_art/strategy_game/units/commanders/mercia"
         CACHE PATH "Folder holding battle_mercia.ase and map_mercia.ase (empty skips those checks)")
 
     add_executable(petelib_test_aseprite tests/test_aseprite.c)

@@ -1,17 +1,20 @@
-/*
- * petelib_behavior.c - hierarchical AI behavior system.
+/**
+ * @file petelib_behavior.c
+ * @brief Hierarchical AI behavior system.
+ *
  * See petelib_behavior.h for an overview of the concepts.
  *
- * How a tick works
- *   1. The actor's clock advances and stimuli count down.
- *   2. Starting at the root, every decider picks which child should run,
- *      using is_node_eligible() (style, tags, stimuli, cooldown, relevance).
- *   3. When a decider changes its mind, the old child (and everything below
- *      it) is exited with PLIB_BEHAVIOR_STATUS_INTERRUPTED before the new
- *      child is entered.
- *   4. A node that finishes (succeeds, fails or hits its run time limit) is
- *      exited and its parent decides what that means.
+ * @par How a tick works
+ * 1. The actor's clock advances and stimuli count down.
+ * 2. Starting at the root, every decider picks which child should run,
+ *    using is_node_eligible() (style, tags, stimuli, cooldown, relevance).
+ * 3. When a decider changes its mind, the old child (and everything below
+ *    it) is exited with PLIB_BEHAVIOR_STATUS_INTERRUPTED before the new
+ *    child is entered.
+ * 4. A node that finishes (succeeds, fails or hits its run time limit) is
+ *    exited and its parent decides what that means.
  *
+ * @par Cost
  * Relevance tests of deciders look at their children, so very deep trees
  * cost more to evaluate.  The trees in these games are small, so clarity
  * wins over caching here.
@@ -25,7 +28,7 @@
 
 #define PLIB_BEHAVIOR_NO_SLOT (-1)
 #define PLIB_BEHAVIOR_DEFAULT_WEIGHT 1.0f
-#define PLIB_BEHAVIOR_IMPULSE_SLOT 0 /* an impulse has one "child"   */
+#define PLIB_BEHAVIOR_IMPULSE_SLOT 0 /**< an impulse has one "child" */
 
 /* ========================================================================== */
 /* Small helpers                                                              */
@@ -212,8 +215,11 @@ void plib_behavior_style_set(plib_behavior_style_t *const style, const int node,
     style->settings[node] = (unsigned char)setting;
 }
 
-/* Walks up the inheritance chain; the closest explicit setting wins.
- * Behaviors are enabled unless some style says otherwise. */
+/**
+ * @brief Walks up the inheritance chain; the closest explicit setting wins.
+ *
+ * Behaviors are enabled unless some style says otherwise.
+ */
 bool plib_behavior_style_is_enabled(const plib_behavior_style_t *const style, const int node)
 {
     if (node < 0 || node >= PLIB_BEHAVIOR_MAX_NODES)
@@ -259,8 +265,11 @@ static bool has_eligible_child(const plib_behavior_actor_t *const actor,
     return false;
 }
 
-/* Could this node run right now?  Cheap checks (style, tags, stimuli,
- * cooldown) run before the game's relevance callback. */
+/**
+ * @brief Could this node run right now?
+ *
+ * Cheap checks (style, tags, stimuli, cooldown) run before the game's relevance callback.
+ */
 static bool is_node_eligible(const plib_behavior_actor_t *const actor, const int node_index,
                              const int depth)
 {
@@ -329,7 +338,7 @@ static void enter_node(plib_behavior_actor_t *const actor, const int node_index)
     }
 }
 
-/* Exits a node after first exiting its running child (deepest first). */
+/** @brief Exits a node after first exiting its running child (deepest first). */
 static void exit_node(plib_behavior_actor_t *const actor, const int node_index,
                       const plib_behavior_status_t exit_status)
 {
@@ -355,7 +364,7 @@ static void exit_node(plib_behavior_actor_t *const actor, const int node_index,
     }
 }
 
-/* Interrupts the running child of `state`, if there is one. */
+/** @brief Interrupts the running child of `state`, if there is one. */
 static void interrupt_active_child(plib_behavior_actor_t *const actor,
                                    plib_behavior_node_state_t *const state)
 {
@@ -367,8 +376,10 @@ static void interrupt_active_child(plib_behavior_actor_t *const actor,
     }
 }
 
-/* A running child keeps going while it stays eligible, or regardless when
- * it is flagged non interruptible. */
+/**
+ * @brief A running child keeps going while it stays eligible, or regardless when it is flagged non
+ * interruptible.
+ */
 static bool should_keep_active_child(const plib_behavior_actor_t *const actor,
                                      const plib_behavior_node_state_t *const state, const int depth)
 {
@@ -384,7 +395,7 @@ static bool should_keep_active_child(const plib_behavior_actor_t *const actor,
 static plib_behavior_status_t tick_node(plib_behavior_actor_t *const actor, const int node_index,
                                       const float delta_seconds, const int depth);
 
-/* Runs one child of a decider and clears it once it has finished. */
+/** @brief Runs one child of a decider and clears it once it has finished. */
 static plib_behavior_status_t tick_child(plib_behavior_actor_t *const actor,
                                        plib_behavior_node_state_t *const state, const int slot,
                                        const int child, const float delta_seconds, const int depth)
@@ -400,8 +411,10 @@ static plib_behavior_status_t tick_child(plib_behavior_actor_t *const actor,
     return status;
 }
 
-/* Prioritized list: the first eligible child runs, and a more important
- * child that becomes eligible interrupts a less important one. */
+/**
+ * @brief Prioritized list: the first eligible child runs, and a more important child that becomes
+ * eligible interrupts a less important one.
+ */
 static plib_behavior_status_t tick_priority(plib_behavior_actor_t *const actor,
                                           const plib_behavior_node_t *const node,
                                           plib_behavior_node_state_t *const state,
@@ -439,8 +452,11 @@ static plib_behavior_status_t tick_priority(plib_behavior_actor_t *const actor,
     return tick_child(actor, state, chosen_slot, node->children[chosen_slot], delta_seconds, depth);
 }
 
-/* Sequence: children run in order, ineligible ones are skipped.  A failed
- * child fails the sequence.  One child starts per tick at most. */
+/**
+ * @brief Sequence: children run in order, ineligible ones are skipped.
+ *
+ * A failed child fails the sequence. One child starts per tick at most.
+ */
 static plib_behavior_status_t tick_sequence(plib_behavior_actor_t *const actor,
                                           const plib_behavior_node_t *const node,
                                           plib_behavior_node_state_t *const state,
@@ -498,8 +514,11 @@ static plib_behavior_status_t tick_sequence(plib_behavior_actor_t *const actor,
     return status;
 }
 
-/* Weighted random choice among eligible children.  With `one_off`, a child
- * that already ran is skipped until every child has had its turn. */
+/**
+ * @brief Weighted random choice among eligible children.
+ *
+ * With `one_off`, a child that already ran is skipped until every child has had its turn.
+ */
 static int pick_random_slot(const plib_behavior_actor_t *const actor,
                             const plib_behavior_node_t *const node, const unsigned int excluded_mask,
                             const int depth)
@@ -582,7 +601,7 @@ static plib_behavior_status_t tick_random(plib_behavior_actor_t *const actor,
                       depth);
 }
 
-/* An impulse runs its target behavior in the impulse's place. */
+/** @brief An impulse runs its target behavior in the impulse's place. */
 static plib_behavior_status_t tick_impulse(plib_behavior_actor_t *const actor,
                                          const plib_behavior_node_t *const node,
                                          plib_behavior_node_state_t *const state,

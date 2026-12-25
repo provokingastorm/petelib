@@ -1,6 +1,6 @@
-/*
- * petelib_input.c - keyboard and gamepads into one virtual pad (see
- * petelib_input.h).
+/**
+ * @file petelib_input.c
+ * @brief Keyboard and gamepads into one virtual pad (see petelib_input.h).
  */
 
 #include "petelib_input.h"
@@ -13,7 +13,11 @@ static bool is_button(const plib_input_config_t *const config, const int button)
     return button >= 0 && button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS;
 }
 
-/* Is the binding down?  Keys win, so a key press never counts as the pad. */
+/**
+ * @brief Is the binding down?
+ *
+ * Keys win, so a key press never counts as the pad.
+ */
 static bool binding_down(const plib_input_binding_t *const binding, bool *const from_pad)
 {
     for (int slot = 0; slot < PLIB_INPUT_MAX_KEYS; ++slot)
@@ -48,7 +52,7 @@ static bool binding_down(const plib_input_binding_t *const binding, bool *const 
     return false;
 }
 
-/* Strongest left stick deflection across connected pads, per axis. */
+/** @brief Strongest left stick deflection across connected pads, per axis. */
 static Vector2 read_stick(const float deadzone)
 {
     Vector2 best =
@@ -94,7 +98,7 @@ static float held_axis(const plib_input_t *const input, const plib_input_config_
     return high - low;
 }
 
-/* A stick flick across the threshold presses a direction button once. */
+/** @brief A stick flick across the threshold presses a direction button once. */
 static void flick(plib_input_t *const input, const plib_input_config_t *const config, const int button,
                   const bool now_past, const bool was_past)
 {

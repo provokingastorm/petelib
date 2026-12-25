@@ -1,6 +1,7 @@
-/*
- * petelib_plugin.c - plugin registry: static and shared library plugins,
- * requirement ordering, state blocks and hot reload (see petelib_plugin.h).
+/**
+ * @file petelib_plugin.c
+ * @brief Plugin registry: static and shared library plugins, requirement
+ * ordering, state blocks and hot reload (see petelib_plugin.h).
  */
 
 #include <stdarg.h>
@@ -44,7 +45,7 @@ static int requirement_count(const plib_plugin_desc_t *const desc)
     return count;
 }
 
-/* Checks a descriptor on its own (not against other plugins). */
+/** @brief Checks a descriptor on its own (not against other plugins). */
 static bool check_desc(plib_plugin_registry_t *const registry, const plib_plugin_desc_t *const desc)
 {
     if (desc == NULL)
@@ -93,7 +94,7 @@ static plib_plugin_t *add_plugin(plib_plugin_registry_t *const registry,
     return plugin;
 }
 
-/* Depth first walk that appends each plugin after its requirements. */
+/** @brief Depth first walk that appends each plugin after its requirements. */
 static bool order_plugin(plib_plugin_registry_t *const registry, const int index,
                          unsigned char *const marks, int *const order, int *const order_count)
 {
@@ -150,7 +151,7 @@ static void stop_plugin(plib_plugin_t *const plugin)
     plugin->context.state = NULL;
 }
 
-/* Hot reload gate: runs on a new build before it replaces the old one. */
+/** @brief Hot reload gate: runs on a new build before it replaces the old one. */
 static bool accept_build(const void *const entry_result, void *const user)
 {
     plib_plugin_t *const plugin = (plib_plugin_t *)user;

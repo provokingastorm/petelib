@@ -1,10 +1,9 @@
-/*
- * petelib_synth.h
- * ----------------------------------------------------------------------------
- * Small procedural audio synthesizer shared by the raylib remake projects.
+/**
+ * @file petelib_synth.h
+ * @brief Small procedural audio synthesizer shared by the raylib remake projects.
+ *
  * Games provide recipes; this module renders voices into mono float mixes and
  * converts those mixes to raylib Waves.
- * ----------------------------------------------------------------------------
  */
 
 #ifndef PETELIB_SYNTH_H
@@ -55,18 +54,41 @@ extern "C"
         float vibrato_depth;
     } plib_synth_voice_t;
 
-    /* Set once before rendering a game's recipes to retain reproducible noise. */
+    /**
+     * @brief Seeds the noise generator.
+     *
+     * Set once before rendering a game's recipes to retain reproducible noise.
+     * @param seed The noise seed.
+     */
     void plib_synth_set_noise_seed(unsigned int seed);
 
-    /* Next reproducible white-noise sample from the shared synthesizer stream.
-     * Useful for real-time audio callbacks alongside rendered synth voices. */
+    /**
+     * @brief Next reproducible white-noise sample from the shared synthesizer stream.
+     *
+     * Useful for real-time audio callbacks alongside rendered synth voices.
+     * @return The noise sample.
+     */
     float plib_synth_noise_sample(void);
 
-    /* Mix a voice into a float buffer. `wrap` loops its tail for seamless music. */
+    /**
+     * @brief Mixes a voice into a float buffer.
+     * @param[in,out] buffer Mono mix to add the voice to.
+     * @param sample_count Length of `buffer` in samples.
+     * @param start_sample Sample at which the voice starts.
+     * @param voice The voice to render.
+     * @param sample_rate Samples per second.
+     * @param wrap Loops the voice's tail for seamless music.
+     */
     void plib_synth_render_voice(float *buffer, int sample_count, int start_sample,
                                const plib_synth_voice_t *voice, int sample_rate, bool wrap);
 
-    /* Convert a float mix to mono, signed 16-bit PCM owned by the returned Wave. */
+    /**
+     * @brief Converts a float mix to mono, signed 16-bit PCM.
+     * @param buffer The mono mix.
+     * @param sample_count Length of `buffer` in samples.
+     * @param sample_rate Samples per second.
+     * @return A Wave that owns the PCM data.
+     */
     Wave plib_synth_make_wave(const float *buffer, int sample_count, int sample_rate);
 
 #ifdef __cplusplus

@@ -1,4 +1,7 @@
-/* Shared procedural audio renderer for petelib. */
+/**
+ * @file petelib_synth.c
+ * @brief Shared procedural audio renderer for petelib.
+ */
 
 #include "petelib_synth.h"
 

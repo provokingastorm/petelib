@@ -1,4 +1,8 @@
-/* Generic 2D grid navigation and A* pathfinding plugin. */
+/**
+ * @file petelib_navigation.h
+ * @brief Generic 2D grid navigation and A* pathfinding plugin.
+ */
+
 #ifndef PETELIB_NAVIGATION_H
 #define PETELIB_NAVIGATION_H
 
@@ -16,8 +20,11 @@ extern "C"
 #define PLIB_NAVIGATION_PLUGIN_NAME "navigation"
 #define PLIB_NAVIGATION_PLUGIN_VERSION 1
 
-    /* Opaque, caller-owned handle. Start with { NULL }, initialize once, and
-     * shut down before discarding it. */
+    /**
+     * @brief Opaque, caller-owned handle.
+     *
+     * Start with { NULL }, initialize once, and shut down before discarding it.
+     */
     typedef struct plib_nav_grid_s
     {
         void *implementation;
@@ -40,8 +47,13 @@ extern "C"
         int (*last_expansions)(const plib_nav_grid_t *);
     } plib_navigation_api_t;
 
-    /* Add this descriptor to a petelib plugin registry, start the registry, and
-     * retrieve its API with plib_plugin_get_api(..., "navigation", 1). */
+    /**
+     * @brief Descriptor of the navigation plugin.
+     *
+     * Add this descriptor to a petelib plugin registry, start the registry, and retrieve its API
+     * with `plib_plugin_get_api(..., "navigation", 1)`.
+     * @return The plugin descriptor.
+     */
     const plib_plugin_desc_t *plib_navigation_plugin_descriptor(void);
 
 #ifdef __cplusplus

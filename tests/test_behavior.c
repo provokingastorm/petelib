@@ -1,7 +1,9 @@
-/*
- * test_behavior.c - checks for petelib's behavior system.
- * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_behavior.
- * Exits with 0 when every check passes.
+/**
+ * @file test_behavior.c
+ * @brief Checks for petelib's behavior system.
+ *
+ * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_test_behavior. Exits
+ * with 0 when every check passes.
  */
 
 #include <stdio.h>
@@ -23,7 +25,7 @@
 static int checks_run = 0;
 static int checks_failed = 0;
 
-/* Fake "enemy" the callbacks read and write. */
+/** @brief Fake "enemy" the callbacks read and write. */
 typedef struct test_enemy_s
 {
     bool has_target;
@@ -161,13 +163,18 @@ typedef struct combat_tree_s
     int idle;
 } combat_tree_t;
 
-/*  root (priority)
- *    flee_impulse   -> flee, while a grenade is nearby
- *    flee_on_damage -> flee, stimulus: damaged
- *    grenade        cooldown 1 s, combat only
- *    attack         needs a target, combat only
- *    flee           (home position, never relevant on its own)
- *    idle
+/**
+ * @brief Builds the shared combat tree.
+ *
+ * @verbatim
+ * root (priority)
+ *   flee_impulse   -> flee, while a grenade is nearby
+ *   flee_on_damage -> flee, stimulus: damaged
+ *   grenade        cooldown 1 s, combat only
+ *   attack         needs a target, combat only
+ *   flee           (home position, never relevant on its own)
+ *   idle
+ * @endverbatim
  */
 static void build_combat_tree(combat_tree_t *const combat)
 {

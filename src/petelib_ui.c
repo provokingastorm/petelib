@@ -1,5 +1,6 @@
-/*
- * petelib_ui.c - UI drawing helpers: shadowed and aligned text.
+/**
+ * @file petelib_ui.c
+ * @brief UI drawing helpers: shadowed and aligned text.
  */
 
 #include "petelib_ui.h"

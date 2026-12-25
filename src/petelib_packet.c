@@ -1,6 +1,7 @@
-/*
- * petelib_packet.c - packet writer / reader, datagram batches and the
- * reliable message channel (declared in petelib_net.h).
+/**
+ * @file petelib_packet.c
+ * @brief Packet writer / reader, datagram batches and the reliable message
+ * channel (declared in petelib_net.h).
  */
 
 #include "petelib_net.h"

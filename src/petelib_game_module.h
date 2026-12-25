@@ -1,3 +1,8 @@
+/**
+ * @file petelib_game_module.h
+ * @brief Common hot-reload game module interface.
+ */
+
 #ifndef PETELIB_GAME_MODULE_H
 #define PETELIB_GAME_MODULE_H
 

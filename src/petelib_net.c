@@ -1,7 +1,10 @@
-/*
- * petelib_net.c - UDP sockets for Windows (Winsock 2) and everything else
- * (BSD sockets).  The socket implementation does not need the packet API or
- * raylib types from petelib_net.h.
+/**
+ * @file petelib_net.c
+ * @brief UDP sockets for Windows (Winsock 2) and everything else (BSD
+ * sockets).
+ *
+ * The socket implementation does not need the packet API or raylib types from
+ * petelib_net.h.
  */
 
 #if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)

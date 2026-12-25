@@ -1,28 +1,33 @@
-/*
- * aseprite_mercia_demo.c - a playable Mercia driven by petelib_aseprite.
+/**
+ * @file aseprite_mercia_demo.c
+ * @brief A playable Mercia driven by petelib_aseprite.
+ *
  * Build with -DPETELIB_BUILD_TESTS=ON, then run petelib_aseprite_mercia_demo.
  *
  * Both of Mercia's Wargroove sprites are loaded straight from their .ase
  * files and every animation comes from the files' tags:
  *
- *   Battle view (battle_mercia.ase, side on)
- *     Left / Right   run (Shift: angry run)       C   cycle sword/crown/no sword
- *     X              attack                        H   get hit
- *     K              die (R or any action revives)
- *   Map view (map_mercia.ase, top down)
- *     Arrows / WASD  run, run_up, run_down         G   groove
- *     H, K, R        hit, die, revive  (X reports the missing attack tag)
- *   Both
- *     Tab            switch view                   Q / E  preview any tag
- *     P              pause      [ ]  slower / faster
- *   Gamepad: d-pad or stick to move, A attack, Y groove / emote, B outfit,
- *   LB / RB preview tags, RT sprint, Start switches view.
+ * @verbatim
+ * Battle view (battle_mercia.ase, side on)
+ *   Left / Right   run (Shift: angry run)       C   cycle sword/crown/no sword
+ *   X              attack                        H   get hit
+ *   K              die (R or any action revives)
+ * Map view (map_mercia.ase, top down)
+ *   Arrows / WASD  run, run_up, run_down         G   groove
+ *   H, K, R        hit, die, revive  (X reports the missing attack tag)
+ * Both
+ *   Tab            switch view                   Q / E  preview any tag
+ *   P              pause      [ ]  slower / faster
+ * @endverbatim
+ *
+ * Gamepad: d-pad or stick to move, A attack, Y groove / emote, B outfit,
+ * LB / RB preview tags, RT sprint, Start switches view.
  *
  * Assets: pass the folder holding the .ase files as the first argument.  The
  * default is the Wargroove install path baked in by CMake (PLIB_MERCIA_DIR).
  * Each .ase may have a Wargroove .meta beside it giving the pivot (feet).
  *
- * --capture DIR plays a scripted session with fixed time steps, saves
+ * `--capture DIR` plays a scripted session with fixed time steps, saves
  * screenshots into DIR and exits; it needs no input and is how the demo is
  * checked on a build machine.
  */
@@ -40,7 +45,7 @@
 #include "petelib_ui.h"
 
 #ifndef PLIB_MERCIA_DIR
-#define PLIB_MERCIA_DIR "C:/Program Files (x86)/Steam/steamapps/common/Wargroove/modpacker_bin/original_assets/image/units/commanders/mercia"
+#define PLIB_MERCIA_DIR "C:\Users\curly\Home\Projects\ai_pixel_art\strategy_game\units\commanders\mercia"
 #endif
 
 #define SCREEN_WIDTH 1280
@@ -124,9 +129,9 @@ typedef enum view_e
 typedef enum action_e
 {
     ACTION_NONE = 0, /* idle or running: driven by movement            */
-    ACTION_ONE_SHOT, /* attack, hit, groove: back to idle when done     */
-    ACTION_DEAD,     /* death played once, holds the last frame         */
-    ACTION_PREVIEW   /* any tag from the browser, loops until you move  */
+    ACTION_ONE_SHOT, /**< attack, hit, groove: back to idle when done */
+    ACTION_DEAD,     /**< death played once, holds the last frame */
+    ACTION_PREVIEW   /**< any tag from the browser, loops until you move */
 } action_t;
 
 typedef enum outfit_e
@@ -142,7 +147,7 @@ static const char *const outfit_names[OUTFIT_COUNT] = { "sword", "crown", "no sw
 typedef struct body_s
 {
     plib_aseprite_sprite_t sprite;
-    Vector2 pivot; /* canvas pixels under the feet */
+    Vector2 pivot; /**< canvas pixels under the feet */
     float scale;
     bool loaded;
     char error[1100];
@@ -165,7 +170,7 @@ typedef struct game_s
     plib_input_t input;
 } game_t;
 
-/* Reads pivotX / pivotY from a Wargroove .meta file next to the .ase. */
+/** @brief Reads pivotX / pivotY from a Wargroove .meta file next to the .ase. */
 static Vector2 read_pivot(const char *const ase_path, const plib_aseprite_t *const doc)
 {
     Vector2 pivot =
@@ -229,7 +234,7 @@ static void set_status(game_t *const game, const char *const text)
     game->status_time = 2.0f;
 }
 
-/* Finds `name`, falling back to `fallback` (the outfit-less variant). */
+/** @brief Finds `name`, falling back to `fallback` (the outfit-less variant). */
 static int tag_or(const plib_aseprite_t *const doc, const char *const name,
                   const char *const fallback)
 {
@@ -267,7 +272,7 @@ static int run_tag(game_t *const game, const Vector2 move, const bool sprint)
     return plib_aseprite_find_tag(doc, "run");
 }
 
-/* Plays a tag once, then the state machine returns to idle. */
+/** @brief Plays a tag once, then the state machine returns to idle. */
 static void play_once(game_t *const game, const char *const name)
 {
     const plib_aseprite_t *const doc = current_doc(game);
@@ -595,8 +600,8 @@ static void draw(const game_t *const game)
 
 typedef struct script_step_s
 {
-    int start;  /* first step (60 per second) */
-    int length; /* steps the buttons are held */
+    int start;  /**< first step (60 per second) */
+    int length; /**< steps the buttons are held */
     int buttons[3];
 } script_step_t;
 
