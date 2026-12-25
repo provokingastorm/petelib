@@ -205,6 +205,21 @@ if (PETELIB_BUILD_TESTS)
 
     add_test(NAME petelib_input COMMAND petelib_test_input)
 
+    add_executable(petelib_test_navigation tests/test_navigation.c)
+    target_link_libraries(petelib_test_navigation PRIVATE petelib)
+    set_target_properties(petelib_test_navigation PROPERTIES
+        C_STANDARD 99
+        C_STANDARD_REQUIRED ON
+    )
+    if (MSVC)
+        target_compile_options(petelib_test_navigation PRIVATE /W4)
+    else()
+        target_compile_options(petelib_test_navigation PRIVATE
+            -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME petelib_navigation COMMAND petelib_test_navigation)
+
     # Aseprite importer.  The checks build their own .ase files in memory;
     # the real-file checks and the demo use Mercia from a Wargroove install.
     set(PETELIB_MERCIA_DIR

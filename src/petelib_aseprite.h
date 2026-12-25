@@ -314,6 +314,10 @@ extern "C"
      */
     Image plib_aseprite_atlas_image(const plib_aseprite_t *ase, int columns);
 
+    /**
+     * @brief Unloads the atlas texture and the document, and zeroes `*sprite`.
+     * @param sprite Sprite to unload.
+     */
     void plib_aseprite_sprite_unload(plib_aseprite_sprite_t *sprite);
 
     /**

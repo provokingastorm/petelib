@@ -57,6 +57,10 @@ extern "C" {
         bool is_open;
     };
 
+    /**
+     * @brief Initializes a closed console with no commands, history or output.
+     * @param[out] console Console to initialize.
+     */
     void plib_console_init(plib_console_t *console);
 
     /**

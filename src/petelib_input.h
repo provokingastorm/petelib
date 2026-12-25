@@ -147,7 +147,20 @@ extern "C"
      */
     void plib_input_end_step(plib_input_t *input);
 
+    /**
+     * @brief Did the button go down since the last plib_input_end_step?
+     * @param input Virtual pad to query.
+     * @param button Button index.
+     * @return true if pressed; false if not or if the index is out of range.
+     */
     bool plib_input_pressed(const plib_input_t *input, int button);
+
+    /**
+     * @brief Is the button down on any device?
+     * @param input Virtual pad to query.
+     * @param button Button index.
+     * @return true if held; false if not or if the index is out of range.
+     */
     bool plib_input_held(const plib_input_t *input, int button);
 
 #ifdef __cplusplus

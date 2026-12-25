@@ -125,9 +125,34 @@ extern "C"
      * game's enemy struct).  Every callback is optional except `update` on
      * action nodes.
      * @{ */
+
+    /**
+     * @brief Relevance test: could this node run right now?
+     * @param context The actor's context pointer.
+     * @return true if the node may run.
+     */
     typedef bool (*plib_behavior_relevance_fn)(void *context);
+
+    /**
+     * @brief Called when a node starts running, before its first update.
+     * @param context The actor's context pointer.
+     */
     typedef void (*plib_behavior_enter_fn)(void *context);
+
+    /**
+     * @brief Runs an action for one tick.
+     * @param context The actor's context pointer.
+     * @param delta_seconds Time step in seconds.
+     * @return RUNNING to continue next tick, or SUCCEEDED / FAILED to finish.  INTERRUPTED is
+     *     treated as FAILED.
+     */
     typedef plib_behavior_status_t (*plib_behavior_update_fn)(void *context, float delta_seconds);
+
+    /**
+     * @brief Called when a node stops running.
+     * @param context The actor's context pointer.
+     * @param exit_status How it ended: SUCCEEDED, FAILED or INTERRUPTED.
+     */
     typedef void (*plib_behavior_exit_fn)(void *context, plib_behavior_status_t exit_status);
     /** @} */
 
@@ -213,6 +238,10 @@ extern "C"
     /** @name Building a tree
      * @{ */
 
+    /**
+     * @brief Empties a tree.  Call before adding nodes.
+     * @param[out] tree Tree to initialize.  It has no root yet.
+     */
     void plib_behavior_tree_init(plib_behavior_tree_t *tree);
 
     /**
@@ -272,8 +301,19 @@ extern "C"
     bool plib_behavior_add_weighted_child(plib_behavior_tree_t *tree, int parent_node, int child_node,
                                         float weight);
 
+    /**
+     * @brief Sets the node where every tick starts.
+     * @param tree Tree to change.
+     * @param root_node Node index.  An invalid index is ignored.
+     */
     void plib_behavior_set_root(plib_behavior_tree_t *tree, int root_node);
 
+    /**
+     * @brief Name of a node, for debugging.
+     * @param tree Tree holding the node.
+     * @param node Node index.
+     * @return The configured name, or "?" when the node is invalid or unnamed.
+     */
     const char *plib_behavior_get_node_name(const plib_behavior_tree_t *tree, int node);
 
     /** @} */
@@ -281,9 +321,31 @@ extern "C"
     /** @name Styles
      * @{ */
 
+    /**
+     * @brief Initializes a style that inherits every setting.
+     * @param[out] style Style to initialize.
+     * @param parent Style to inherit from, or NULL.  Must outlive `style`.
+     */
     void plib_behavior_style_init(plib_behavior_style_t *style, const plib_behavior_style_t *parent);
+
+    /**
+     * @brief Overrides one node's setting.
+     * @param style Style to change.
+     * @param node Node index.  Out of range indices are ignored.
+     * @param setting Inherit, enable or disable.
+     */
     void plib_behavior_style_set(plib_behavior_style_t *style, int node,
                                plib_behavior_style_setting_t setting);
+
+    /**
+     * @brief Does the style allow a node to run?
+     *
+     * The closest explicit setting up the inheritance chain wins.  Nodes are enabled unless some
+     * style says otherwise.
+     * @param style Style to query.  NULL enables every node.
+     * @param node Node index.
+     * @return true if the node is enabled; false if disabled or out of range.
+     */
     bool plib_behavior_style_is_enabled(const plib_behavior_style_t *style, int node);
 
     /** @} */
@@ -291,6 +353,13 @@ extern "C"
     /** @name Running actors
      * @{ */
 
+    /**
+     * @brief Initializes an actor with nothing running and no active tags or stimuli.
+     * @param[out] actor Actor to initialize.
+     * @param tree Shared tree to run.  Must outlive the actor.
+     * @param style The actor's style, or NULL.  Must outlive the actor.
+     * @param context Passed to every callback.
+     */
     void plib_behavior_actor_init(plib_behavior_actor_t *actor, const plib_behavior_tree_t *tree,
                                 const plib_behavior_style_t *style, void *context);
 
@@ -309,6 +378,11 @@ extern "C"
      */
     void plib_behavior_actor_stop(plib_behavior_actor_t *actor);
 
+    /**
+     * @brief Replaces the actor's active tags.
+     * @param actor Actor to change.
+     * @param active_tags Bit mask matched against each node's `tag_mask`.
+     */
     void plib_behavior_actor_set_tags(plib_behavior_actor_t *actor, unsigned int active_tags);
 
     /**
@@ -319,8 +393,21 @@ extern "C"
      */
     void plib_behavior_actor_post_stimulus(plib_behavior_actor_t *actor, int stimulus_index,
                                          float duration_seconds);
+
+    /**
+     * @brief Is a stimulus active?
+     * @param actor Actor to query.
+     * @param stimulus_index Stimulus to check.
+     * @return true while the stimulus has time left; false if the index is out of range.
+     */
     bool plib_behavior_actor_has_stimulus(const plib_behavior_actor_t *actor, int stimulus_index);
 
+    /**
+     * @brief Is a node currently running?
+     * @param actor Actor to query.
+     * @param node Node index.
+     * @return true if the node is running; false if not or if the index is invalid.
+     */
     bool plib_behavior_actor_is_node_active(const plib_behavior_actor_t *actor, int node);
 
     /**

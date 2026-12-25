@@ -167,7 +167,6 @@ static bool build_components(plib_nav_grid_t *grid)
         }
     }
     n->component_count = label;
-    n->stamp = 0;
     return true;
 }
 static bool walkable(const plib_nav_grid_t *grid, float x, float z)
