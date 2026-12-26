@@ -1,0 +1,33 @@
+# The first language: its texts also fill in what other languages lack.
+language.name = English
+
+title.name = STAR CATCHER
+title.best = Best: {score}
+title.play = Play
+title.settings = Settings
+title.quit = Quit
+
+pause.name = PAUSED
+pause.continue = Continue
+pause.give_up = Give up
+
+settings.name = SETTINGS
+settings.master = Volume: {percent}%
+settings.music = Music: {percent}%
+settings.effects = Effects: {percent}%
+settings.left = Move left: {keys}
+settings.right = Move right: {keys}
+settings.press = press a key or button
+settings.language = Language: {language}
+settings.back = Back
+
+over.name = GAME OVER
+over.stars.one = {count} star
+over.stars.other = {count} stars
+over.best = {stars} - your best yet!
+over.ok = OK
+over.watch = Watch it again
+
+replay.name = REPLAY
+loading = Loading
+no_pictures = The pictures are missing

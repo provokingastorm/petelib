@@ -40,11 +40,11 @@ static void press(const game_t *const game, const uint32_t buttons)
 static uint32_t steer(const game_t *const game)
 {
     const item_t *target = NULL;
-    float goal = game->basket_x;
+    float goal = game->round.basket_x;
 
     for (int32_t index = 0; index < MAX_ITEMS; ++index)
     {
-        const item_t *const item = &game->items[index];
+        const item_t *const item = &game->round.items[index];
 
         if ((item->kind == ITEM_STAR || item->kind == ITEM_HEART) && item->y < BASKET_Y && (target == NULL || item->y > target->y))
         {
@@ -54,12 +54,12 @@ static uint32_t steer(const game_t *const game)
 
     goal = (target != NULL) ? target->x : goal;
 
-    if (fabsf(goal - game->basket_x) < 6.0f)
+    if (fabsf(goal - game->round.basket_x) < 6.0f)
     {
         return 0;
     }
 
-    return (goal < game->basket_x) ? 1u << BUTTON_LEFT : 1u << BUTTON_RIGHT;
+    return (goal < game->round.basket_x) ? 1u << BUTTON_LEFT : 1u << BUTTON_RIGHT;
 }
 
 static void next_step(game_t *const game)
@@ -113,7 +113,7 @@ void run_self_test(game_t *const game)
 
             if (test->frame == 31)
             {
-                expect(game, game->screen == SCREEN_PLAYING && game->lives == START_LIVES, "the game did not start");
+                expect(game, game->screen == SCREEN_PLAYING && game->round.lives == START_LIVES, "the game did not start");
                 expect(game, test->loudest > 0.02f && test->loudest <= 1.0f, "no music, or too loud");
                 next_step(game);
             }
@@ -125,10 +125,11 @@ void run_self_test(game_t *const game)
 
             if (test->frame == PLAY_FRAMES || game->screen != SCREEN_PLAYING)
             {
-                test->score_seen = game->score;
+                test->score_seen = game->round.score;
 
                 expect(game, game->screen == SCREEN_PLAYING, "lost although every star was within reach");
-                expect(game, game->score >= 5, "too few stars were caught");
+                expect(game, game->round.score >= 5, "too few stars were caught");
+                expect(game, test->thefts > 0, "the magpie took no star");
 
                 buttons = 1u << BUTTON_BACK;
                 next_step(game);
@@ -156,6 +157,7 @@ void run_self_test(game_t *const game)
                 /* Without a window nobody can press a key: put one in, as the menu does. */
                 game->is_rebinding = false;
                 game->settings_api->set_text(game->settings, "input.left", "key:74");
+                game->settings_api->set_text(game->settings, "game.language", "de-AT");
                 buttons = 1u << BUTTON_BACK;
             }
 
@@ -165,7 +167,9 @@ void run_self_test(game_t *const game)
 
                 game->input->pad_get_binding(game->pad, BUTTON_LEFT, &binding);
                 expect(game, binding.keys[0] == 74 && binding.keys[1] == 0, "the new key was not used");
-                expect(game, game->screen == SCREEN_PAUSED && game->score == test->score_seen, "the pause did not hold the game");
+                expect(game, strcmp(game->text_api->get(game->texts, "title.play"), "Spielen") == 0, "the texts are not in German");
+                expect(game, game->text_api->get_missing(game->texts, "de", 0) == NULL, "a German text is missing");
+                expect(game, game->screen == SCREEN_PAUSED && game->round.score == test->score_seen, "the pause did not hold the game");
 
                 buttons = 0;
             }
@@ -190,15 +194,35 @@ void run_self_test(game_t *const game)
             {
                 const progress_t progress = read_save(game);
 
-                expect(game, game->is_best && progress.best_score == (uint32_t)game->score && progress.games_played == 1, "the best score was not saved");
+                expect(game, game->is_best && progress.best_score == (uint32_t)game->round.score && progress.games_played == 1, "the best score was not saved");
 
                 buttons = 0;
+                test->round_seen = game->round;
                 next_step(game);
             }
 
             break;
 
-        case 4: /* leave through the menus */
+        case 4: /* watch the round again: the last item of this screen */
+            buttons = (test->frame == 5) ? 1u << BUTTON_DOWN : ((test->frame == 7) ? 1u << BUTTON_CONFIRM : 0);
+
+            if (test->frame == 8)
+            {
+                expect(game, game->screen == SCREEN_PLAYING && game->is_watching, "the recorded round did not start");
+            }
+
+            if (test->frame > 8 && game->screen == SCREEN_GAME_OVER)
+            {
+                expect(game, !game->has_gone_astray, "the replay differs from the round");
+                expect(game, game->round.score == test->round_seen.score && game->round.random == test->round_seen.random, "the replay ended in another way");
+                expect(game, fabsf(game->round.played_seconds - test->round_seen.played_seconds) < 0.001f, "the replay took another time");
+                expect(game, read_save(game).games_played == 1, "the replay counted as a game");
+                next_step(game);
+            }
+
+            break;
+
+        case 5: /* leave through the menus */
             buttons = (test->frame == 5) ? 1u << BUTTON_CONFIRM : ((test->frame == 7) ? 1u << BUTTON_UP : ((test->frame == 9) ? 1u << BUTTON_CONFIRM : 0));
 
             if (test->frame == 7)

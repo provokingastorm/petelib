@@ -1,0 +1,16 @@
+# What the magpie does.  Save this file while the game runs, and she follows it at once.
+# The words are explained in petelib_behavior_api.h, "Trees in files".
+
+priority magpie
+    impulse startled target=flee stimuli=noise
+
+    # hungry: not in the first seconds of a round
+    sequence steal tags=hungry cooldown=5
+        action chase limit=3
+        action carry limit=2.5
+
+    loop wander
+        action fly
+        action rest limit=1
+
+action flee uninterruptible limit=3

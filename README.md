@@ -75,7 +75,8 @@ New modules follow [the interface rules](docs/interface-rules.md).
 | `petelib_profiler_api.h` | Where a frame's time goes, on screen or as a trace file |
 
 [examples/star_catcher](examples/star_catcher) uses most of them in a small complete
-game: menus, music, changeable keys, a saved best score and sprites from Aseprite. To
+game: menus in two languages, music, changeable keys, a saved best score, sprites from
+Aseprite, a thief whose behavior tree is a text file, and rounds you can watch again. To
 build it as a game to ship:
 
 ```sh

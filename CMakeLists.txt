@@ -358,7 +358,7 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         DESTINATION "${PETELIB_INSTALL_FOLDER}/docs" COMPONENT petelib)
     install(DIRECTORY src cmake examples
         DESTINATION "${PETELIB_INSTALL_FOLDER}" COMPONENT petelib
-        FILES_MATCHING PATTERN "*.c" PATTERN "*.h" PATTERN "*.cmake" PATTERN "CMakeLists.txt" PATTERN "*.aseprite"
+        FILES_MATCHING PATTERN "*.c" PATTERN "*.h" PATTERN "*.cmake" PATTERN "CMakeLists.txt" PATTERN "*.aseprite" PATTERN "*.txt" PATTERN "*.tree"
         PATTERN "build*" EXCLUDE)
 endif()
 

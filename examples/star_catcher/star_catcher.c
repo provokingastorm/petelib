@@ -22,9 +22,20 @@
 #define ASSET_SECONDS 0.002f /**< per frame, for finishing assets */
 #define LONGEST_STEP 0.05f
 #define VOLUME_STEP 0.1
+#define WATCH_SECONDS 0.25f /**< between two looks at files that may have changed */
+#define MAGPIE_SPEED 110.0f
+#define MAGPIE_CHASE_SPEED 210.0f
+#define MAGPIE_HOME_Y -30.0f
+#define MAGPIE_HUNGRY_SECONDS 6.0f
+#define TAG_HUNGRY 0
+#define STIMULUS_NOISE 0
 
 static const char *const volume_settings[] = { "audio.master", "audio.music", "audio.effects" }; /* by audio_group_t */
 static const char *const key_settings[] = { "input.left", "input.right" };                      /* by button_t */
+static const char *const languages[] = { "en", "de" };                                           /* also the names of the files */
+
+#define LANGUAGE_SETTING "game.language"
+#define LANGUAGE_COUNT ((int32_t)(sizeof(languages) / sizeof(languages[0])))
 
 static const plib_input_binding_t default_bindings[BUTTON_COUNT] = {
     [BUTTON_LEFT] = { .keys = { KEY_LEFT, KEY_A }, .pad_buttons = { GAMEPAD_BUTTON_LEFT_FACE_LEFT } },
@@ -114,7 +125,7 @@ static plib_result_t create_sounds(game_t *const game)
 
 static void play_effect(const game_t *const game, const sound_t sound, const float pitch)
 {
-    const float pan = (sound == SOUND_MENU) ? 0.0f : (game->basket_x / GAME_WIDTH - 0.5f) * 1.2f;
+    const float pan = (sound == SOUND_MENU) ? 0.0f : (game->round.basket_x / GAME_WIDTH - 0.5f) * 1.2f;
     const plib_audio_play_t play = { .struct_size = sizeof(play), .sound = game->sounds[sound], .group = GROUP_EFFECTS, .pitch = pitch, .pan = pan, .max_overlap = 4 };
 
     game->audio->play(game->mixer, &play, NULL);
@@ -146,6 +157,15 @@ static plib_result_t add_settings(const game_t *const game)
         result = game->settings_api->add(game->settings, &key);
     }
 
+    if (result == PLIB_OK)
+    {
+        char system_language[PLIB_TEXT_MAX_CODE];
+        const bool is_known = game->text_api->get_system_language(system_language, sizeof(system_language)) == PLIB_OK;
+        const plib_setting_config_t language = { .struct_size = sizeof(language), .name = LANGUAGE_SETTING, .description = "for example en or de", .type = PLIB_SETTING_TEXT, .default_text = is_known ? system_language : languages[0] };
+
+        result = game->settings_api->add(game->settings, &language);
+    }
+
     return result;
 }
 
@@ -173,7 +193,28 @@ static void apply_settings(game_t *const game)
         game->input->pad_set_binding(game->pad, button, &binding);
     }
 
+    /* The player's system may use a language that this game doesn't have. */
+    if (game->settings_api->get_text(game->settings, LANGUAGE_SETTING, text, sizeof(text)) != PLIB_OK || game->text_api->set_language(game->texts, text) != PLIB_OK)
+    {
+        game->text_api->set_language(game->texts, languages[0]);
+    }
+
     game->settings_change = game->settings_api->get_change_count(game->settings);
+}
+
+static plib_result_t load_texts(const game_t *const game, const char *const assets_folder)
+{
+    char path[512];
+    plib_result_t result = PLIB_OK;
+
+    for (int32_t index = 0; index < LANGUAGE_COUNT && result == PLIB_OK; ++index)
+    {
+        snprintf(path, sizeof(path), "%s/%s.txt", assets_folder, languages[index]);
+
+        result = game->text_api->load(game->texts, languages[index], path);
+    }
+
+    return result;
 }
 
 static void load_progress(game_t *const game)
@@ -206,7 +247,7 @@ static void save_progress(const game_t *const game)
 
 static float get_random(game_t *const game, const float low, const float high)
 {
-    return low + (high - low) * (float)(game->core->random_u32(&game->random) >> 8) / 16777216.0f;
+    return low + (high - low) * (float)(game->core->random_u32(&game->round.random) >> 8) / 16777216.0f;
 }
 
 static void open_screen(game_t *const game, const screen_t screen)
@@ -217,38 +258,284 @@ static void open_screen(game_t *const game, const screen_t screen)
     game->audio->set_group_paused(game->mixer, GROUP_EFFECTS, false);
 }
 
-static void start_round(game_t *const game)
-{
-    memset(game->items, 0, sizeof(game->items));
+/* --- The magpie.  assets/magpie.tree decides which of these run, and for how long. --- */
 
-    game->basket_x = GAME_WIDTH * 0.5f;
-    game->catch_seconds = 0.0f;
-    game->spawn_seconds = 0.5f;
-    game->played_seconds = 0.0f;
-    game->score = 0;
-    game->lives = START_LIVES;
-    game->is_best = false;
+/** @brief The star that she could take: the nearest one that isn't too low, or NULL. */
+static item_t *find_loot(game_t *const game)
+{
+    const magpie_t *const magpie = &game->round.magpie;
+    item_t *loot = NULL;
+    float shortest = 0.0f;
+
+    for (int32_t index = 0; index < MAX_ITEMS; ++index)
+    {
+        item_t *const item = &game->round.items[index];
+        const float distance = hypotf(item->x - magpie->x, item->y - magpie->y);
+
+        if (item->kind == ITEM_STAR && item->y > 0.0f && item->y < GAME_HEIGHT * 0.5f && (loot == NULL || distance < shortest))
+        {
+            loot = item;
+            shortest = distance;
+        }
+    }
+
+    return loot;
+}
+
+/** @return true when she is there. */
+static bool fly_towards(magpie_t *const magpie, const float x, const float y, const float reach)
+{
+    const float distance = hypotf(x - magpie->x, y - magpie->y);
+    const float share = (distance > reach) ? reach / distance : 1.0f;
+
+    if (fabsf(x - magpie->x) > 1.0f)
+    {
+        magpie->is_facing_left = x < magpie->x;
+    }
+
+    magpie->x += (x - magpie->x) * share;
+    magpie->y += (y - magpie->y) * share;
+    return distance <= reach;
+}
+
+static bool can_steal(void *const context)
+{
+    game_t *const game = (game_t *)context;
+
+    return game->round.magpie.stolen_speed > 0.0f || find_loot(game) != NULL;
+}
+
+static bool has_star(void *const context)
+{
+    return ((const game_t *)context)->round.magpie.stolen_speed > 0.0f;
+}
+
+static bool has_no_star(void *const context)
+{
+    return !has_star(context);
+}
+
+static plib_behavior_status_t update_chase(void *const context, const float delta_seconds)
+{
+    game_t *const game = (game_t *)context;
+    item_t *const loot = find_loot(game);
+
+    if (loot == NULL)
+    {
+        return PLIB_BEHAVIOR_STATUS_FAILED;
+    }
+
+    if (!fly_towards(&game->round.magpie, loot->x, loot->y, MAGPIE_CHASE_SPEED * delta_seconds))
+    {
+        return PLIB_BEHAVIOR_STATUS_RUNNING;
+    }
+
+    game->test.thefts += 1;
+    game->round.magpie.stolen_speed = loot->speed;
+    loot->kind = ITEM_NONE;
+    return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
+}
+
+static void choose_goal(void *const context)
+{
+    game_t *const game = (game_t *)context;
+
+    game->round.magpie.goal_x = get_random(game, 30.0f, GAME_WIDTH - 30.0f);
+    game->round.magpie.goal_y = get_random(game, 40.0f, 80.0f);
+}
+
+static plib_behavior_status_t update_fly(void *const context, const float delta_seconds)
+{
+    magpie_t *const magpie = &((game_t *)context)->round.magpie;
+    const bool is_there = fly_towards(magpie, magpie->goal_x, magpie->goal_y, MAGPIE_SPEED * delta_seconds);
+
+    return is_there ? PLIB_BEHAVIOR_STATUS_SUCCEEDED : PLIB_BEHAVIOR_STATUS_RUNNING;
+}
+
+/** @brief Runs however the flight ends: there, too late, or because of a noise. */
+static void drop_star(void *const context, const plib_behavior_status_t status)
+{
+    game_t *const game = (game_t *)context;
+    magpie_t *const magpie = &game->round.magpie;
+
+    (void)status;
+
+    for (int32_t index = 0; index < MAX_ITEMS && magpie->stolen_speed > 0.0f; ++index)
+    {
+        item_t *const item = &game->round.items[index];
+
+        if (item->kind == ITEM_NONE)
+        {
+            item->kind = ITEM_STAR;
+            item->x = magpie->x;
+            item->y = magpie->y;
+            item->speed = magpie->stolen_speed;
+            magpie->stolen_speed = 0.0f;
+        }
+    }
+
+    magpie->stolen_speed = 0.0f;
+}
+
+static plib_behavior_status_t update_rest(void *const context, const float delta_seconds)
+{
+    (void)context;
+    (void)delta_seconds;
+    return PLIB_BEHAVIOR_STATUS_RUNNING; /* the tree has the limit */
+}
+
+static plib_behavior_status_t update_flee(void *const context, const float delta_seconds)
+{
+    magpie_t *const magpie = &((game_t *)context)->round.magpie;
+    const bool is_gone = fly_towards(magpie, magpie->x, MAGPIE_HOME_Y, MAGPIE_CHASE_SPEED * delta_seconds);
+
+    return is_gone ? PLIB_BEHAVIOR_STATUS_SUCCEEDED : PLIB_BEHAVIOR_STATUS_RUNNING;
+}
+
+static const plib_behavior_binding_t magpie_bindings[] = {
+    { .name = "steal", .relevance = can_steal },
+    { .name = "chase", .relevance = has_no_star, .update = update_chase },
+    { .name = "carry", .relevance = has_star, .enter = choose_goal, .update = update_fly, .exit = drop_star },
+    { .name = "fly", .enter = choose_goal, .update = update_fly },
+    { .name = "rest", .update = update_rest },
+    { .name = "flee", .update = update_flee },
+};
+
+#define MAGPIE_BINDING_COUNT ((int32_t)(sizeof(magpie_bindings) / sizeof(magpie_bindings[0])))
+
+/** @brief Reads the file.  After a mistake in it, which the log names, the old tree stays. */
+static plib_result_t load_magpie_tree(game_t *const game)
+{
+    static const char *const tag_names[] = { [TAG_HUNGRY] = "hungry" };
+    static const char *const stimulus_names[] = { [STIMULUS_NOISE] = "noise" };
+    const plib_behavior_text_config_t config = { .struct_size = sizeof(config), .bindings = magpie_bindings, .binding_count = MAGPIE_BINDING_COUNT, .tag_names = tag_names, .tag_count = 1, .stimulus_names = stimulus_names, .stimulus_count = 1 };
+    plib_behavior_graph_t *tree = NULL;
+    const plib_result_t result = game->behavior->tree_load(game->core, game->tree_path, &config, &tree);
+
+    if (result != PLIB_OK)
+    {
+        return result;
+    }
+
+    if (game->magpie_actor != NULL)
+    {
+        game->behavior->actor_set_tree(game->magpie_actor, tree, NULL);
+    }
+
+    game->behavior->tree_destroy(game->magpie_tree);
+
+    game->magpie_tree = tree;
+    return PLIB_OK;
+}
+
+/** @brief Shows a saved text or tree at once, as the assets do with pictures. */
+static void reload_changed_files(game_t *const game, const float delta_seconds)
+{
+    game->watch_seconds += delta_seconds;
+
+    if (!game->is_development || game->watch_seconds < WATCH_SECONDS)
+    {
+        return;
+    }
+
+    game->watch_seconds = 0.0f;
+
+    game->text_api->reload_changed(game->texts);
+
+    if (game->behavior->tree_has_changed(game->magpie_tree))
+    {
+        load_magpie_tree(game);
+    }
+}
+
+/* --- A round --- */
+
+static void set_up_round(game_t *const game, const uint64_t seed)
+{
+    round_t *const round = &game->round;
+
+    /* memset also clears the unused bytes between fields: the replay compares all of them. */
+    memset(round, 0, sizeof(*round));
+
+    round->random = seed;
+    round->basket_x = GAME_WIDTH * 0.5f;
+    round->spawn_seconds = 0.5f;
+    round->lives = START_LIVES;
+    round->magpie.x = GAME_WIDTH * 0.25f;
+    round->magpie.y = MAGPIE_HOME_Y;
+
+    /* A new actor remembers nothing of the last round, such as a cooldown. */
+    game->behavior->actor_destroy(game->magpie_actor);
+
+    game->magpie_actor = NULL;
+
+    game->behavior->actor_create(game->core, game->magpie_tree, NULL, game, &game->magpie_actor);
+    game->behavior->actor_set_random(game->magpie_actor, &round->random);
 
     open_screen(game, SCREEN_PLAYING);
 }
 
+static void start_round(game_t *const game)
+{
+    const uint64_t seed = game->core->random_u32(&game->seeds);
+    const plib_replay_config_t config = { .struct_size = sizeof(config), .kind = REPLAY_KIND, .version = REPLAY_VERSION, .pad_count = 1, .extra_size = sizeof(pull_t), .seed = seed };
+
+    game->replay_api->destroy(game->replay);
+    game->replay_api->create(game->core, &config, &game->replay); /* without memory for it, the round just isn't recorded */
+
+    game->is_watching = false;
+
+    set_up_round(game, seed);
+}
+
+static void watch_round(game_t *const game)
+{
+    plib_replay_info_t info = { .struct_size = sizeof(info) };
+    plib_replay_t *replay = NULL;
+
+    if (game->replay_api->load(game->core, game->replay_path, REPLAY_KIND, REPLAY_VERSION, &replay) != PLIB_OK)
+    {
+        return; /* the log says why */
+    }
+
+    game->replay_api->destroy(game->replay);
+    game->replay_api->get_info(replay, &info);
+
+    game->replay = replay;
+    game->replay_step = 0;
+    game->is_watching = true;
+    game->has_gone_astray = false;
+
+    set_up_round(game, info.seed);
+}
+
 static void end_round(game_t *const game)
 {
+    if (game->is_watching)
+    {
+        game->is_watching = false;
+
+        open_screen(game, SCREEN_GAME_OVER);
+        return;
+    }
+
+    game->last_score = game->round.score;
     game->progress.games_played += 1;
-    game->is_best = (uint32_t)game->score > game->progress.best_score;
+    game->is_best = (uint32_t)game->round.score > game->progress.best_score;
 
     if (game->is_best)
     {
-        game->progress.best_score = (uint32_t)game->score;
+        game->progress.best_score = (uint32_t)game->round.score;
     }
 
     save_progress(game);
+    game->replay_api->save(game->replay, game->replay_path); /* the round is over: a short wait doesn't hurt */
     open_screen(game, SCREEN_GAME_OVER);
 }
 
 static void lose_life(game_t *const game)
 {
-    game->lives -= 1;
+    game->round.lives -= 1;
 
     play_effect(game, SOUND_HURT, 1.0f);
 }
@@ -259,14 +546,14 @@ static void spawn_item(game_t *const game)
 
     for (int32_t index = 0; index < MAX_ITEMS; ++index)
     {
-        item_t *const item = &game->items[index];
+        item_t *const item = &game->round.items[index];
 
         if (item->kind == ITEM_NONE)
         {
             item->kind = (roll < 0.04f) ? ITEM_HEART : ((roll < 0.3f) ? ITEM_ROCK : ITEM_STAR);
             item->x = get_random(game, 24.0f, GAME_WIDTH - 24.0f);
             item->y = -16.0f;
-            item->speed = get_random(game, 70.0f, 90.0f) + fminf(game->played_seconds, 90.0f);
+            item->speed = get_random(game, 70.0f, 90.0f) + fminf(game->round.played_seconds, 90.0f);
             return;
         }
     }
@@ -274,23 +561,24 @@ static void spawn_item(game_t *const game)
 
 static void catch_item(game_t *const game, const item_kind_t kind)
 {
-    game->catch_seconds = 0.12f;
+    game->round.catch_seconds = 0.12f;
 
     if (kind == ITEM_ROCK)
     {
         lose_life(game);
+        game->behavior->actor_post_stimulus(game->magpie_actor, STIMULUS_NOISE, 0.5f);
     }
     else if (kind == ITEM_HEART)
     {
-        game->lives += game->lives < START_LIVES;
+        game->round.lives += game->round.lives < START_LIVES;
 
         play_effect(game, SOUND_HEART, 1.0f);
     }
     else
     {
-        game->score += 1;
+        game->round.score += 1;
 
-        play_effect(game, SOUND_CATCH, 1.0f + 0.05f * (float)(game->score % 10));
+        play_effect(game, SOUND_CATCH, 1.0f + 0.05f * (float)(game->round.score % 10));
     }
 }
 
@@ -298,7 +586,7 @@ static void update_items(game_t *const game, const float delta_seconds)
 {
     for (int32_t index = 0; index < MAX_ITEMS; ++index)
     {
-        item_t *const item = &game->items[index];
+        item_t *const item = &game->round.items[index];
 
         if (item->kind == ITEM_NONE)
         {
@@ -309,7 +597,7 @@ static void update_items(game_t *const game, const float delta_seconds)
 
         item->y += item->speed * delta_seconds;
 
-        if (old_y < BASKET_Y && item->y >= BASKET_Y && fabsf(item->x - game->basket_x) < CATCH_DISTANCE)
+        if (old_y < BASKET_Y && item->y >= BASKET_Y && fabsf(item->x - game->round.basket_x) < CATCH_DISTANCE)
         {
             catch_item(game, item->kind);
 
@@ -337,10 +625,83 @@ static Camera2D get_camera(void)
     return (Camera2D){ .offset = { (width - GAME_WIDTH * zoom) * 0.5f, (height - GAME_HEIGHT * zoom) * 0.5f }, .zoom = zoom };
 }
 
-static void update_round(game_t *const game, const float delta_seconds)
+static pull_t read_pull(const game_t *const game)
 {
     plib_input_pointer_t pointer = { .struct_size = sizeof(pointer) };
-    float move = game->input->get_move(game->pad).x * BASKET_SPEED * delta_seconds;
+    pull_t pull = { 0.0f, 0 };
+
+    if (game->has_window && game->input->get_pointer(&pointer) == PLIB_OK && pointer.is_held)
+    {
+        pull.x = GetScreenToWorld2D((Vector2){ pointer.position.x, pointer.position.y }, get_camera()).x;
+        pull.is_held = 1;
+    }
+
+    return pull;
+}
+
+/** @brief One step of the game.  Only `round` and the parameters may decide what happens here. */
+static void play_step(game_t *const game, const plib_input_pad_t *const pad, const pull_t pull, const float delta_seconds)
+{
+    round_t *const round = &game->round;
+    const float reach = BASKET_SPEED * delta_seconds;
+    const float move = pull.is_held ? fmaxf(-reach, fminf(reach, pull.x - round->basket_x)) : game->input->get_move(pad).x * reach;
+
+    round->basket_x = fmaxf(18.0f, fminf(GAME_WIDTH - 18.0f, round->basket_x + move));
+    round->catch_seconds = fmaxf(0.0f, round->catch_seconds - delta_seconds);
+    round->played_seconds += delta_seconds;
+    round->spawn_seconds -= delta_seconds;
+
+    if (round->spawn_seconds <= 0.0f)
+    {
+        round->spawn_seconds += fmaxf(0.45f, 1.1f - round->played_seconds * 0.008f);
+
+        spawn_item(game);
+    }
+
+    game->behavior->actor_set_tags(game->magpie_actor, (round->played_seconds > MAGPIE_HUNGRY_SECONDS) ? 1u << TAG_HUNGRY : 0u);
+    game->behavior->actor_tick(game->magpie_actor, delta_seconds);
+    update_items(game, delta_seconds);
+
+    if (round->lives <= 0)
+    {
+        end_round(game);
+    }
+}
+
+/** @brief Plays the next step of the recorded round, and checks that it is still the same round. */
+static void update_watching(game_t *const game)
+{
+    plib_replay_step_t step = { .struct_size = sizeof(step) };
+    pull_t pull = { 0.0f, 0 };
+
+    if (game->input->is_pressed(game->pad, BUTTON_BACK) || game->replay_api->get_step(game->replay, game->replay_step, &step) != PLIB_OK)
+    {
+        end_round(game);
+        return;
+    }
+
+    if (!game->has_gone_astray && step.check != game->replay_api->hash(&game->round, sizeof(game->round), 0))
+    {
+        game->has_gone_astray = true;
+        game->core->log(PLIB_LOG_WARNING, PLIB_GAME_PLUGIN_NAME, "the replay differs from the recorded round: raise REPLAY_VERSION when you change the rules");
+    }
+
+    memcpy(&pull, step.extra, sizeof(pull));
+
+    game->replay_step += 1;
+
+    game->input->pad_apply(game->replay_pad, &step.samples[0]);
+    play_step(game, game->replay_pad, pull, step.delta_seconds);
+    game->input->pad_end_step(game->replay_pad);
+}
+
+static void update_round(game_t *const game, const float delta_seconds)
+{
+    if (game->is_watching)
+    {
+        update_watching(game);
+        return;
+    }
 
     if (game->input->is_pressed(game->pad, BUTTON_BACK))
     {
@@ -349,33 +710,15 @@ static void update_round(game_t *const game, const float delta_seconds)
         return;
     }
 
-    /* A held mouse button or a finger pulls the basket along. */
-    if (game->has_window && game->input->get_pointer(&pointer) == PLIB_OK && pointer.is_held)
-    {
-        const float target = GetScreenToWorld2D((Vector2){ pointer.position.x, pointer.position.y }, get_camera()).x;
-        const float reach = BASKET_SPEED * delta_seconds;
+    const pull_t pull = read_pull(game);
+    plib_replay_step_t step = { .struct_size = sizeof(step), .delta_seconds = delta_seconds, .extra = &pull };
 
-        move = fmaxf(-reach, fminf(reach, target - game->basket_x));
-    }
+    step.samples[0].struct_size = sizeof(step.samples[0]);
+    step.check = game->replay_api->hash(&game->round, sizeof(game->round), 0);
 
-    game->basket_x = fmaxf(18.0f, fminf(GAME_WIDTH - 18.0f, game->basket_x + move));
-    game->catch_seconds = fmaxf(0.0f, game->catch_seconds - delta_seconds);
-    game->played_seconds += delta_seconds;
-    game->spawn_seconds -= delta_seconds;
-
-    if (game->spawn_seconds <= 0.0f)
-    {
-        game->spawn_seconds += fmaxf(0.45f, 1.1f - game->played_seconds * 0.008f);
-
-        spawn_item(game);
-    }
-
-    update_items(game, delta_seconds);
-
-    if (game->lives <= 0)
-    {
-        end_round(game);
-    }
+    game->input->pad_get_sample(game->pad, &step.samples[0]);
+    game->replay_api->add_step(game->replay, &step);
+    play_step(game, game->pad, pull, delta_seconds);
 }
 
 /* ========================================================================== */
@@ -383,7 +726,8 @@ static void update_round(game_t *const game, const float delta_seconds)
 /* ========================================================================== */
 
 #define SETTINGS_KEY_ROW 3 /**< after the three volumes */
-#define SETTINGS_BACK_ROW 5
+#define SETTINGS_LANGUAGE_ROW 5
+#define SETTINGS_BACK_ROW 6
 
 /** @brief Takes the next key or gamepad button for the chosen row. */
 static void update_rebinding(game_t *const game)
@@ -435,7 +779,7 @@ static void choose_row(game_t *const game)
 
     if (game->screen == SCREEN_SETTINGS)
     {
-        game->is_rebinding = game->row >= SETTINGS_KEY_ROW && game->row < SETTINGS_BACK_ROW;
+        game->is_rebinding = game->row >= SETTINGS_KEY_ROW && game->row < SETTINGS_LANGUAGE_ROW;
 
         if (game->row == SETTINGS_BACK_ROW)
         {
@@ -444,7 +788,14 @@ static void choose_row(game_t *const game)
     }
     else if (game->screen == SCREEN_GAME_OVER)
     {
-        open_screen(game, SCREEN_TITLE);
+        if (game->row == 0)
+        {
+            open_screen(game, SCREEN_TITLE);
+        }
+        else
+        {
+            watch_round(game);
+        }
     }
     else if (is_settings_row)
     {
@@ -480,10 +831,27 @@ static int32_t get_row_count(const screen_t screen)
         case SCREEN_SETTINGS:
             return SETTINGS_BACK_ROW + 1;
 
-        case SCREEN_PLAYING:
         case SCREEN_GAME_OVER:
+            return 2;
+
+        case SCREEN_PLAYING:
         default:
             return 1;
+    }
+}
+
+static void change_language(game_t *const game, const int32_t change)
+{
+    const char *const current = game->text_api->get_language(game->texts);
+
+    for (int32_t index = 0; index < LANGUAGE_COUNT; ++index)
+    {
+        if (strcmp(languages[index], current) == 0)
+        {
+            game->settings_api->set_text(game->settings, LANGUAGE_SETTING, languages[(index + change + LANGUAGE_COUNT) % LANGUAGE_COUNT]);
+            play_effect(game, SOUND_MENU, 1.0f);
+            return;
+        }
     }
 }
 
@@ -516,6 +884,11 @@ static void update_menu(game_t *const game)
         play_effect(game, SOUND_MENU, 1.0f);
     }
 
+    if (game->screen == SCREEN_SETTINGS && change != 0 && game->row == SETTINGS_LANGUAGE_ROW)
+    {
+        change_language(game, change);
+    }
+
     if (input->is_pressed(game->pad, BUTTON_CONFIRM))
     {
         play_effect(game, SOUND_MENU, 1.5f);
@@ -538,6 +911,12 @@ static void update_menu(game_t *const game)
 /* Drawing                                                                    */
 /* ========================================================================== */
 
+/** @brief A text of the game in the player's language. */
+static const char *tr(const game_t *const game, const char *const key)
+{
+    return game->text_api->get(game->texts, key);
+}
+
 static void draw_text(const game_t *const game, const char *const text, const float x, const float y, const int32_t size, const plib_ui_align_t align, const plib_color_t color)
 {
     const plib_ui_text_t line = { .struct_size = sizeof(line), .text = text, .x = (int32_t)x, .y = (int32_t)y, .font_size = size, .align = align, .color = color, .shadow_offset = 1, .shadow_color = { 10, 8, 24, 255 } };
@@ -546,14 +925,14 @@ static void draw_text(const game_t *const game, const char *const text, const fl
 }
 
 /** @brief Draws the frame that a tag starts with, plus `offset`, around a point. */
-static void draw_sprite(const game_t *const game, const char *const tag_name, const int32_t offset, const float x, const float y)
+static void draw_sprite(const game_t *const game, const char *const tag_name, const int32_t offset, const float x, const float y, const bool is_flipped)
 {
     const plib_aseprite_document_t *const document = game->assets_api->get_document(game->assets, game->sprites);
     plib_aseprite_tag_info_t tag = { .struct_size = sizeof(tag) };
 
     if (game->aseprite->get_tag(document, game->aseprite->find_tag(document, tag_name), &tag) == PLIB_OK)
     {
-        const plib_sprite_draw_t draw = { .struct_size = sizeof(draw), .frame = tag.first_frame + offset, .position = { x, y }, .pivot = { 8.0f, 8.0f }, .scale = SPRITE_SCALE, .tint = { 255, 255, 255, 255 } };
+        const plib_sprite_draw_t draw = { .struct_size = sizeof(draw), .frame = tag.first_frame + offset, .position = { x, y }, .pivot = { 8.0f, 8.0f }, .scale = SPRITE_SCALE, .is_flipped = is_flipped, .tint = { 255, 255, 255, 255 } };
 
         game->sprite_api->draw(game->assets_api->get_sprite(game->assets, game->sprites), &draw);
     }
@@ -572,91 +951,126 @@ static void draw_sky(void)
     DrawRectangle(0, 254, (int)GAME_WIDTH, 2, (Color){ 78, 130, 98, 255 });
 }
 
+static void draw_magpie(const game_t *const game)
+{
+    const magpie_t *const magpie = &game->round.magpie;
+
+    if (magpie->stolen_speed > 0.0f)
+    {
+        draw_sprite(game, "star", 0, magpie->x, magpie->y + 16.0f, false);
+    }
+
+    draw_sprite(game, "magpie", game->magpie.frame - game->magpie.from, magpie->x, magpie->y, magpie->is_facing_left != 0);
+}
+
 static void draw_round(const game_t *const game)
 {
     char text[64];
 
     for (int32_t index = 0; index < MAX_ITEMS; ++index)
     {
-        const item_t *const item = &game->items[index];
+        const item_t *const item = &game->round.items[index];
 
         if (item->kind == ITEM_STAR)
         {
             const int32_t first_frame = game->star.from;
 
-            draw_sprite(game, "star", game->star.frame - first_frame, item->x, item->y);
+            draw_sprite(game, "star", game->star.frame - first_frame, item->x, item->y, false);
         }
         else if (item->kind != ITEM_NONE)
         {
-            draw_sprite(game, (item->kind == ITEM_ROCK) ? "rock" : "heart", 0, item->x, item->y);
+            draw_sprite(game, (item->kind == ITEM_ROCK) ? "rock" : "heart", 0, item->x, item->y, false);
         }
     }
 
-    draw_sprite(game, (game->catch_seconds > 0.0f) ? "catch" : "basket", 0, game->basket_x, BASKET_Y + 4.0f);
+    draw_sprite(game, (game->round.catch_seconds > 0.0f) ? "catch" : "basket", 0, game->round.basket_x, BASKET_Y + 4.0f, false);
+    draw_magpie(game);
 
-    snprintf(text, sizeof(text), "%d", (int)game->score);
+    if (game->is_watching)
+    {
+        draw_text(game, tr(game, "replay.name"), GAME_WIDTH * 0.5f, 10.0f, 20, PLIB_UI_ALIGN_CENTER, (plib_color_t){ 200, 200, 230, 255 });
+    }
+
+    snprintf(text, sizeof(text), "%d", (int)game->round.score);
     draw_text(game, text, 12.0f, 10.0f, 20, PLIB_UI_ALIGN_LEFT, (plib_color_t){ 255, 230, 140, 255 });
 
-    for (int32_t life = 0; life < game->lives; ++life)
+    for (int32_t life = 0; life < game->round.lives; ++life)
     {
-        draw_sprite(game, "heart", 0, GAME_WIDTH - 24.0f - 36.0f * (float)life, 22.0f);
+        draw_sprite(game, "heart", 0, GAME_WIDTH - 24.0f - 36.0f * (float)life, 22.0f, false);
     }
+}
+
+static void get_settings_text(const game_t *const game, const int32_t row, char *const out_text, const size_t capacity)
+{
+    static const char *const keys[] = { "settings.master", "settings.music", "settings.effects", "settings.left", "settings.right", "settings.language", "settings.back" };
+    char buttons[96] = "";
+    plib_input_binding_t binding;
+    plib_text_argument_t value = { .name = "keys", .text = buttons };
+
+    if (row < SETTINGS_KEY_ROW)
+    {
+        value = (plib_text_argument_t){ .name = "percent", .number = (int64_t)round(game->settings_api->get_number(game->settings, volume_settings[row]) * 100.0) };
+    }
+    else if (row == SETTINGS_LANGUAGE_ROW)
+    {
+        value = (plib_text_argument_t){ .name = "language", .text = tr(game, "language.name") };
+    }
+    else if (game->is_rebinding && row == game->row)
+    {
+        value.text = tr(game, "settings.press");
+    }
+    else if (row < SETTINGS_LANGUAGE_ROW)
+    {
+        game->input->pad_get_binding(game->pad, row - SETTINGS_KEY_ROW, &binding);
+        game->input->describe_binding(&binding, buttons, sizeof(buttons));
+    }
+
+    game->text_api->format(tr(game, keys[row]), &value, 1, out_text, capacity);
 }
 
 static void get_row_text(const game_t *const game, const int32_t row, char *const out_text, const size_t capacity)
 {
-    static const char *const title_rows[] = { "Play", "Settings", "Quit" };
-    static const char *const pause_rows[] = { "Continue", "Settings", "Give up" };
-    static const char *const labels[] = { "Volume", "Music", "Effects", "Move left", "Move right", "Back" };
-    char keys[96] = "";
-    plib_input_binding_t binding;
+    static const char *const rows[][3] = {
+        [SCREEN_TITLE] = { "title.play", "title.settings", "title.quit" },
+        [SCREEN_PAUSED] = { "pause.continue", "title.settings", "pause.give_up" },
+        [SCREEN_GAME_OVER] = { "over.ok", "over.watch", NULL },
+    };
 
-    if (game->screen == SCREEN_TITLE || game->screen == SCREEN_PAUSED)
+    if (game->screen == SCREEN_SETTINGS)
     {
-        snprintf(out_text, capacity, "%s", (game->screen == SCREEN_TITLE) ? title_rows[row] : pause_rows[row]);
-    }
-    else if (game->screen == SCREEN_GAME_OVER)
-    {
-        snprintf(out_text, capacity, "OK");
-    }
-    else if (row < SETTINGS_KEY_ROW)
-    {
-        snprintf(out_text, capacity, "%s: %d%%", labels[row], (int)round(game->settings_api->get_number(game->settings, volume_settings[row]) * 100.0));
-    }
-    else if (row == SETTINGS_BACK_ROW)
-    {
-        snprintf(out_text, capacity, "%s", labels[row]);
-    }
-    else if (game->is_rebinding && row == game->row)
-    {
-        snprintf(out_text, capacity, "%s: press a key or button", labels[row]);
+        get_settings_text(game, row, out_text, capacity);
     }
     else
     {
-        game->input->pad_get_binding(game->pad, row - SETTINGS_KEY_ROW, &binding);
-        game->input->describe_binding(&binding, keys, sizeof(keys));
-        snprintf(out_text, capacity, "%s: %s", labels[row], keys);
+        snprintf(out_text, capacity, "%s", tr(game, rows[game->screen][row]));
     }
 }
 
 static void draw_menu(const game_t *const game)
 {
-    static const char *const headings[] = { "STAR CATCHER", "", "PAUSED", "SETTINGS", "GAME OVER" }; /* by screen_t */
+    static const char *const headings[] = { "title.name", "", "pause.name", "settings.name", "over.name" }; /* by screen_t */
     const float middle = GAME_WIDTH * 0.5f;
-    const float top = (game->screen == SCREEN_SETTINGS) ? 90.0f : 140.0f;
+    const float top = (game->screen == SCREEN_SETTINGS) ? 84.0f : 140.0f;
     char text[128];
 
     DrawRectangle(0, 0, (int)GAME_WIDTH, (int)GAME_HEIGHT, (Color){ 10, 8, 24, 130 });
-    draw_text(game, headings[game->screen], middle, 40.0f, 40, PLIB_UI_ALIGN_CENTER, (plib_color_t){ 255, 230, 140, 255 });
+    draw_text(game, tr(game, headings[game->screen]), middle, 40.0f, 40, PLIB_UI_ALIGN_CENTER, (plib_color_t){ 255, 230, 140, 255 });
 
     if (game->screen == SCREEN_TITLE)
     {
-        snprintf(text, sizeof(text), "Best: %u", (unsigned int)game->progress.best_score);
+        const plib_text_argument_t score = { .name = "score", .number = game->progress.best_score };
+
+        game->text_api->format(tr(game, "title.best"), &score, 1, text, sizeof(text));
         draw_text(game, text, middle, 92.0f, 20, PLIB_UI_ALIGN_CENTER, (plib_color_t){ 200, 200, 230, 255 });
     }
     else if (game->screen == SCREEN_GAME_OVER)
     {
-        snprintf(text, sizeof(text), game->is_best ? "%d stars - your best yet!" : "%d stars", (int)game->score);
+        char stars[64];
+        const plib_text_argument_t count = { .name = "count", .number = game->last_score };
+        const plib_text_argument_t counted = { .name = "stars", .text = stars };
+
+        game->text_api->format(game->text_api->get_plural(game->texts, "over.stars", game->last_score), &count, 1, stars, sizeof(stars));
+        game->text_api->format(game->is_best ? tr(game, "over.best") : "{stars}", &counted, 1, text, sizeof(text));
         draw_text(game, text, middle, 92.0f, 20, PLIB_UI_ALIGN_CENTER, (plib_color_t){ 200, 200, 230, 255 });
     }
 
@@ -680,7 +1094,7 @@ static void draw(const game_t *const game)
     {
         const bool has_failed = game->assets_api->get_state(game->assets, game->sprites) == PLIB_ASSET_FAILED;
 
-        draw_text(game, has_failed ? "The pictures are missing" : "Loading", GAME_WIDTH * 0.5f, 120.0f, 20, PLIB_UI_ALIGN_CENTER, (plib_color_t){ 255, 255, 255, 255 });
+        draw_text(game, tr(game, has_failed ? "no_pictures" : "loading"), GAME_WIDTH * 0.5f, 120.0f, 20, PLIB_UI_ALIGN_CENTER, (plib_color_t){ 255, 255, 255, 255 });
     }
     else
     {
@@ -745,9 +1159,12 @@ static bool frame(void *const state, const float delta_seconds)
     {
         game->sprites_version = version;
         game->animation->play(&game->star, document, game->aseprite->find_tag(document, "star"));
+        game->animation->play(&game->magpie, document, game->aseprite->find_tag(document, "magpie"));
     }
 
     game->animation->update(&game->star, document, step);
+    game->animation->update(&game->magpie, document, step);
+    reload_changed_files(game, step);
 
     if (game->screen == SCREEN_PLAYING)
     {
@@ -782,12 +1199,17 @@ static int32_t get_exit_code(const void *const state)
     return ((const game_t *)state)->test.failures;
 }
 
-static const void *find(const plib_plugin_context_v2_t *const context, const char *const name, bool *const is_complete)
+static const void *find_version(const plib_plugin_context_v2_t *const context, const char *const name, const uint16_t minor, bool *const is_complete)
 {
-    const void *const api = context->find_api(context, name, 1, 0);
+    const void *const api = context->find_api(context, name, 1, minor);
 
     *is_complete = *is_complete && api != NULL;
     return api;
+}
+
+static const void *find(const plib_plugin_context_v2_t *const context, const char *const name, bool *const is_complete)
+{
+    return find_version(context, name, 0, is_complete);
 }
 
 static bool find_modules(game_t *const game, const plib_plugin_context_v2_t *const context)
@@ -800,7 +1222,7 @@ static bool find_modules(game_t *const game, const plib_plugin_context_v2_t *con
     game->assets_api = (const plib_assets_api_t *)find(context, PLIB_ASSETS_API_NAME, &is_complete);
     game->settings_api = (const plib_settings_api_t *)find(context, PLIB_SETTINGS_API_NAME, &is_complete);
     game->save_api = (const plib_save_api_t *)find(context, PLIB_SAVE_API_NAME, &is_complete);
-    game->input = (const plib_input_api_t *)find(context, PLIB_INPUT_API_NAME, &is_complete);
+    game->input = (const plib_input_api_t *)find_version(context, PLIB_INPUT_API_NAME, 2, &is_complete);
     game->console_api = (const plib_console_api_t *)find(context, PLIB_CONSOLE_API_NAME, &is_complete);
     game->crash = (const plib_crash_api_t *)find(context, PLIB_CRASH_API_NAME, &is_complete);
     game->aseprite = (const plib_aseprite_api_t *)find(context, PLIB_ASEPRITE_API_NAME, &is_complete);
@@ -809,6 +1231,9 @@ static bool find_modules(game_t *const game, const plib_plugin_context_v2_t *con
     game->synth = (const plib_synth_api_t *)find(context, PLIB_SYNTH_API_NAME, &is_complete);
     game->ui = (const plib_ui_api_t *)find(context, PLIB_UI_API_NAME, &is_complete);
     game->profiler_api = (const plib_profiler_api_t *)find(context, PLIB_PROFILER_API_NAME, &is_complete);
+    game->text_api = (const plib_text_api_t *)find(context, PLIB_TEXT_API_NAME, &is_complete);
+    game->behavior = (const plib_behavior_api_t *)find_version(context, PLIB_BEHAVIOR_API_NAME, 2, &is_complete);
+    game->replay_api = (const plib_replay_api_t *)find(context, PLIB_REPLAY_API_NAME, &is_complete);
     game->devtools = (const plib_devtools_api_t *)context->find_api(context, PLIB_DEVTOOLS_API_NAME, 1, 1);
     game->profiler = ((const plib_game_host_t *)context->host)->profiler;
     return is_complete;
@@ -831,7 +1256,7 @@ static plib_result_t open_window(const game_t *const game, const plib_game_host_
 }
 
 /** @brief Where saves, settings and crash reports go. */
-static void choose_folders(game_t *const game)
+static void choose_folders(game_t *const game, const plib_game_host_t *const host)
 {
     char folder[400];
     char crash_folder[sizeof(folder) + 16];
@@ -856,6 +1281,8 @@ static void choose_folders(game_t *const game)
     game->crash->install(game->core, &crash_config);
     snprintf(game->save_path, sizeof(game->save_path), "%s/progress.sav", folder);
     snprintf(game->settings_path, sizeof(game->settings_path), "%s/settings.txt", folder);
+    snprintf(game->replay_path, sizeof(game->replay_path), "%s/last_round.replay", folder);
+    snprintf(game->tree_path, sizeof(game->tree_path), "%s/magpie.tree", host->assets_folder);
 }
 
 static plib_result_t create_objects(game_t *const game, const plib_game_host_t *const host)
@@ -867,8 +1294,12 @@ static plib_result_t create_objects(game_t *const game, const plib_game_host_t *
 
     result = (result == PLIB_OK) ? game->audio->create(game->core, &audio_config, &game->mixer) : result;
     result = (result == PLIB_OK) ? game->input->pad_create(game->core, &pad_config, &game->pad) : result;
+    result = (result == PLIB_OK) ? game->input->pad_create(game->core, &pad_config, &game->replay_pad) : result;
     result = (result == PLIB_OK) ? game->console_api->create(game->core, &game->console) : result;
     result = (result == PLIB_OK) ? game->settings_api->create(game->core, &game->settings) : result;
+    result = (result == PLIB_OK) ? game->text_api->create(game->core, &game->texts) : result;
+    result = (result == PLIB_OK) ? load_texts(game, host->assets_folder) : result;
+    result = (result == PLIB_OK) ? load_magpie_tree(game) : result;
     result = (result == PLIB_OK) ? create_sounds(game) : result;
     result = (result == PLIB_OK) ? add_settings(game) : result;
 
@@ -892,6 +1323,11 @@ static void stop(const plib_plugin_context_v2_t *const context)
     game->assets_api->destroy(game->assets);
     game->console_api->destroy(game->console);
     game->settings_api->destroy(game->settings);
+    game->replay_api->destroy(game->replay);
+    game->behavior->actor_destroy(game->magpie_actor);
+    game->behavior->tree_destroy(game->magpie_tree);
+    game->text_api->destroy(game->texts);
+    game->input->pad_destroy(game->replay_pad);
     game->input->pad_destroy(game->pad);
     game->audio->destroy(game->mixer);
     game->jobs->destroy(game->pool);
@@ -909,9 +1345,10 @@ static plib_result_t start(const plib_plugin_context_v2_t *const context)
     }
 
     game->has_window = host->argument_count < 2 || strcmp(host->arguments[1], "--self-test") != 0;
-    game->random = game->has_window ? (uint64_t)(game->core->time_seconds() * 1000000.0) : 1;
+    game->is_development = host->is_development;
+    game->seeds = game->has_window ? (uint64_t)(game->core->time_seconds() * 1000000.0) : 1;
 
-    choose_folders(game);
+    choose_folders(game, host);
 
     plib_result_t result = open_window(game, host);
 
@@ -941,14 +1378,15 @@ static plib_result_t start(const plib_plugin_context_v2_t *const context)
 static plib_result_t suspend(const plib_plugin_context_v2_t *const context)
 {
     (void)context;
-    return PLIB_OK; /* nothing outside points into this code */
+    return PLIB_OK; /* only the magpie's tree points into this code, and `resume` binds it again */
 }
 
 static plib_result_t resume(const plib_plugin_context_v2_t *const context)
 {
     const game_t *const game = (const game_t *)context->state;
-    const plib_result_t result = add_settings(game);
+    plib_result_t result = game->behavior->tree_bind(game->magpie_tree, magpie_bindings, MAGPIE_BINDING_COUNT);
 
+    result = (result == PLIB_OK) ? add_settings(game) : result;
     return (result == PLIB_OK) ? open_window(game, (const plib_game_host_t *)context->host) : result;
 }
 
@@ -967,7 +1405,7 @@ static const plib_plugin_desc_v2_t descriptor = {
     .api_major = PLIB_GAME_API_MAJOR,
     .api_minor = PLIB_GAME_API_MINOR,
     .state_size = sizeof(game_t),
-    .state_version = 2, /* raise it when game_t changes */
+    .state_version = 3, /* raise it when game_t changes */
     .start = start,
     .stop = stop,
     .suspend = suspend,

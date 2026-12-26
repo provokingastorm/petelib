@@ -1,0 +1,32 @@
+language.name = Deutsch
+
+title.name = STERNENFÄNGER
+title.best = Rekord: {score}
+title.play = Spielen
+title.settings = Einstellungen
+title.quit = Beenden
+
+pause.name = PAUSE
+pause.continue = Weiter
+pause.give_up = Aufgeben
+
+settings.name = EINSTELLUNGEN
+settings.master = Lautstärke: {percent} %
+settings.music = Musik: {percent} %
+settings.effects = Geräusche: {percent} %
+settings.left = Nach links: {keys}
+settings.right = Nach rechts: {keys}
+settings.press = Taste oder Knopf drücken
+settings.language = Sprache: {language}
+settings.back = Zurück
+
+over.name = SPIEL VORBEI
+over.stars.one = {count} Stern
+over.stars.other = {count} Sterne
+over.best = {stars} - neuer Rekord!
+over.ok = OK
+over.watch = Noch einmal ansehen
+
+replay.name = WIEDERHOLUNG
+loading = Lädt
+no_pictures = Die Bilder fehlen

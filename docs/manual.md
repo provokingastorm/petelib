@@ -120,8 +120,8 @@ few things to notice:
   it survives a new build of the code.
 - **The descriptor** at the end tells the host what the game consists of.
 
-`examples/star_catcher` is a complete game with menus, sound, saves and settings. Use it
-as a starting point for your own.
+`examples/star_catcher` is a complete game with menus in two languages, sound, saves,
+settings and replays. Use it as a starting point for your own.
 
 If your project contains petelib's source, `add_subdirectory(petelib)` does the same as
 `find_package`.
@@ -439,7 +439,8 @@ if (replays->load(core, "last_round.replay", "my_game", 1, &replay) == PLIB_OK)
 This works when the game depends on nothing but the input and the seed. So take random
 numbers from streams (`random_u32` in the core, `actor_set_random` for behavior trees), and
 don't let the clock or a loading file decide anything. `check` finds the first step where
-the game went another way.
+the game went another way. `examples/star_catcher` records every round: all that decides how
+it goes on is in one struct, `round_t`.
 
 ### Translated text
 
@@ -628,7 +629,7 @@ To see what a character is doing and why, call `draw_behavior` from
 for its cooldown, and what the character's style, tags or stimuli rule out.
 
 A tree can also come from a text file, so you can change it without building the game
-again:
+again (`examples/star_catcher/assets/magpie.tree` is one in use):
 
 ```text
 priority
