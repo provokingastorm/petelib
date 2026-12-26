@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.10...4.4)
 project(petelib VERSION 0.1.0 LANGUAGES C)
 
-set(PETELIB_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" PARENT_SCOPE)
+set(PETELIB_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+if (NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(PETELIB_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" PARENT_SCOPE)
+endif()
 
 # petelib: small C99 utility library that sits between raylib and the games.
 #
@@ -34,25 +37,32 @@ endif()
 add_library(petelib STATIC
     src/petelib_aseprite.c
     src/petelib_aseprite_api.c
+    src/petelib_assets_api.c
+    src/petelib_audio_api.c
     src/petelib_behavior.c
     src/petelib_behavior_api.c
     src/petelib_builtin.c
     src/petelib_console.c
     src/petelib_console_api.c
     src/petelib_core.c
+    src/petelib_crash_api.c
     src/petelib_devtools.c
     src/petelib_devtools_api.c
     src/petelib_game_module.c
     src/petelib_hot_reload.c
     src/petelib_input.c
     src/petelib_input_api.c
+    src/petelib_jobs_api.c
     src/petelib_math.c
     src/petelib_navigation.c
     src/petelib_navigation_v1.c
     src/petelib_net.c
     src/petelib_net_api.c
+    src/petelib_os.c
     src/petelib_packet.c
     src/petelib_plugin.c
+    src/petelib_save_api.c
+    src/petelib_settings_api.c
     src/petelib_synth.c
     src/petelib_synth_api.c
     src/petelib_ui.c
@@ -60,27 +70,34 @@ add_library(petelib STATIC
     src/petelib.h
     src/petelib_aseprite.h
     src/petelib_aseprite_api.h
+    src/petelib_assets_api.h
+    src/petelib_audio_api.h
     src/petelib_behavior.h
     src/petelib_behavior_api.h
     src/petelib_builtin.h
     src/petelib_console.h
     src/petelib_console_api.h
     src/petelib_core.h
+    src/petelib_crash_api.h
     src/petelib_devtools.h
     src/petelib_devtools_api.h
     src/petelib_game.h
     src/petelib_game_module.h
     src/petelib_hot_reload.h
     src/petelib_input.h
-    src/petelib_internal.h
     src/petelib_input_api.h
+    src/petelib_internal.h
+    src/petelib_jobs_api.h
     src/petelib_math.h
     src/petelib_navigation.h
     src/petelib_navigation_v1.h
     src/petelib_net.h
     src/petelib_net_api.h
+    src/petelib_os.h
     src/petelib_packet.h
     src/petelib_plugin.h
+    src/petelib_save_api.h
+    src/petelib_settings_api.h
     src/petelib_synth.h
     src/petelib_synth_api.h
     src/petelib_ui.h
@@ -93,12 +110,15 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_assets_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_audio_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_builtin.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_core.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_crash_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game.h"
@@ -107,13 +127,17 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_input.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_input_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_internal.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_jobs_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_math.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation_v1.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_os.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_packet.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_save_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_settings_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui.h"
@@ -128,6 +152,17 @@ target_link_libraries(petelib PUBLIC raylib)
 
 # The hot reload module uses dlopen on Linux (empty elsewhere).
 target_link_libraries(petelib PUBLIC ${CMAKE_DL_LIBS})
+
+# Jobs, sound and background loading use threads.
+find_package(Threads REQUIRED)
+target_link_libraries(petelib PUBLIC Threads::Threads)
+
+# The one switch for a build to ship: OFF leaves out all code that loads or
+# watches libraries, and petelib_add_game makes one program without a console.
+option(PETELIB_HOT_RELOAD "Reload code while the game runs; turn it off to ship" ON)
+if (NOT PETELIB_HOT_RELOAD)
+    target_compile_definitions(petelib PUBLIC PETELIB_NO_HOT_RELOAD)
+endif()
 
 # The synthesizer uses the standard math library on Unix-like platforms.
 if (NOT MSVC)
@@ -188,6 +223,10 @@ endif()
 
 # A small stable executable that hosts a project's reloadable game module.
 function(petelib_add_game_host host_target module_target)
+    if (NOT PETELIB_HOT_RELOAD)
+        message(FATAL_ERROR "petelib_add_game_host needs PETELIB_HOT_RELOAD=ON. "
+            "petelib_add_game builds the same game with it on or off.")
+    endif()
     get_target_property(_raylib_type raylib TYPE)
     if (_raylib_type STREQUAL "STATIC_LIBRARY")
         message(FATAL_ERROR
@@ -212,6 +251,63 @@ function(petelib_add_game_host host_target module_target)
         target_compile_options(${host_target} PRIVATE /W4 /wd4996)
     else()
         target_compile_options(${host_target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+# petelib_add_game(my_game SOURCES main.c ... [ASSETS folder])
+#
+# Builds a game written against petelib_game.h (or the older
+# petelib_game_module.h).
+# - PETELIB_HOT_RELOAD on: a host program and the game as a library beside it,
+#   in <build>/bin.  Needs shared raylib (BUILD_SHARED_LIBS=ON); with static
+#   raylib the code can't be reloaded, but changed assets still are.  Assets are
+#   used from their source folder.
+# - PETELIB_HOT_RELOAD off: <build>/ship/my_game holds one program and a copy of
+#   its assets, ready to pack.
+function(petelib_add_game target)
+    cmake_parse_arguments(_game "" "ASSETS" "SOURCES" ${ARGN})
+    get_target_property(_raylib_type raylib TYPE)
+
+    if (PETELIB_HOT_RELOAD AND NOT _raylib_type STREQUAL "STATIC_LIBRARY")
+        add_library(${target}_game MODULE ${_game_SOURCES})
+        target_link_libraries(${target}_game PRIVATE petelib)
+        set_target_properties(${target}_game PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+        petelib_add_game_host(${target} ${target}_game)
+    else()
+        add_executable(${target} ${_game_SOURCES} "${PETELIB_SOURCE_DIR}/src/petelib_game_host.c")
+        target_link_libraries(${target} PRIVATE petelib)
+        target_compile_definitions(${target} PRIVATE PLIB_PLUGIN_STATIC_ENTRY=plib_game_entry)
+        set_target_properties(${target} PROPERTIES
+            C_STANDARD 99 C_STANDARD_REQUIRED ON
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ship/${target}")
+
+        if (WIN32 AND NOT PETELIB_HOT_RELOAD)
+            set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE ON)
+
+            if (MSVC)
+                # Debug symbols beside the program, for crash reports.  Don't ship the
+                # .pdb.  The program names it without its folder, which is yours.
+                target_link_options(${target} PRIVATE /ENTRY:mainCRTStartup /DEBUG /INCREMENTAL:NO /OPT:REF /OPT:ICF /PDBALTPATH:%_PDB%)
+            endif()
+        endif()
+    endif()
+
+    if (WIN32 AND _raylib_type STREQUAL "SHARED_LIBRARY")
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:raylib> $<TARGET_FILE_DIR:${target}>)
+    endif()
+
+    if (_game_ASSETS)
+        get_filename_component(_assets "${_game_ASSETS}" ABSOLUTE)
+
+        if (PETELIB_HOT_RELOAD)
+            target_compile_definitions(${target} PRIVATE "PLIB_GAME_ASSETS_FOLDER=\"${_assets}\"")
+        else()
+            add_custom_target(${target}_assets ALL
+                COMMAND "${CMAKE_COMMAND}" -E remove_directory "$<TARGET_FILE_DIR:${target}>/assets"
+                COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_assets}" "$<TARGET_FILE_DIR:${target}>/assets")
+            add_dependencies(${target}_assets ${target})
+        endif()
     endif()
 endfunction()
 
@@ -242,6 +338,24 @@ if (PETELIB_BUILD_TESTS)
         target_compile_options(${target} PRIVATE ${PETELIB_WARNING_FLAGS})
     endfunction()
 
+    # Lets a test find the DLLs it needs on Windows.
+    function(petelib_set_test_path test)
+        set(_changes "")
+
+        if (MSVC AND PETELIB_SANITIZE)
+            # The sanitizer's DLL sits next to the compiler.
+            get_filename_component(_compiler_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+            list(APPEND _changes "PATH=path_list_prepend:${_compiler_dir}")
+        endif()
+
+        get_target_property(_raylib_type raylib TYPE)
+        if (WIN32 AND _raylib_type STREQUAL "SHARED_LIBRARY")
+            list(APPEND _changes "PATH=path_list_prepend:$<TARGET_FILE_DIR:raylib>")
+        endif()
+
+        set_tests_properties(${test} PROPERTIES ENVIRONMENT_MODIFICATION "${_changes}")
+    endfunction()
+
     # petelib_add_test(math [arguments...]): builds tests/test_math.c as
     # petelib_test_math and runs it as the test petelib_math.
     function(petelib_add_test name)
@@ -251,12 +365,7 @@ if (PETELIB_BUILD_TESTS)
         add_test(NAME petelib_${name} COMMAND petelib_test_${name} ${ARGN})
         set_tests_properties(petelib_${name} PROPERTIES TIMEOUT 300)
 
-        if (MSVC AND PETELIB_SANITIZE)
-            # The sanitizer's DLL sits next to the compiler.
-            get_filename_component(_compiler_dir "${CMAKE_C_COMPILER}" DIRECTORY)
-            set_tests_properties(petelib_${name} PROPERTIES
-                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_compiler_dir}")
-        endif()
+        petelib_set_test_path(petelib_${name})
     endfunction()
 
     petelib_add_test(core)
@@ -270,10 +379,14 @@ if (PETELIB_BUILD_TESTS)
     petelib_add_test(synth)
     petelib_add_test(modules)
 
-    find_package(Threads REQUIRED)
     petelib_add_test(core_threads)
-    target_link_libraries(petelib_test_core_threads PRIVATE Threads::Threads)
+    petelib_add_test(jobs)
+    petelib_add_test(save)
+    petelib_add_test(audio)
+    petelib_add_test(assets)
+    petelib_add_test(crash)
 
+    if (PETELIB_HOT_RELOAD)
     # Hot reload: builds of one plugin that the test swaps while it runs.
     petelib_add_test(reload "$<TARGET_FILE_DIR:petelib_reload_1>")
     target_compile_definitions(petelib_test_reload PRIVATE
@@ -352,6 +465,7 @@ if (PETELIB_BUILD_TESTS)
         set_target_properties(petelib_game_${_variant} PROPERTIES PREFIX "")
         add_dependencies(petelib_test_game_host petelib_game_${_variant})
     endforeach()
+    endif() # PETELIB_HOT_RELOAD
 
     # Damaged files and packets.  Run it by hand for longer, or with another
     # seed: petelib_test_fuzz <seconds> <seed>
@@ -360,7 +474,9 @@ if (PETELIB_BUILD_TESTS)
     # These must build with nothing but petelib's own headers.
     add_library(petelib_no_raylib_check OBJECT
         src/petelib_core.c src/petelib_navigation.c src/petelib_behavior_api.c
-        src/petelib_console_api.c src/petelib_net_api.c tests/no_raylib_headers.c)
+        src/petelib_console_api.c src/petelib_net_api.c src/petelib_os.c
+        src/petelib_jobs_api.c src/petelib_save_api.c src/petelib_settings_api.c
+        src/petelib_crash_api.c tests/no_raylib_headers.c)
     target_include_directories(petelib_no_raylib_check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     petelib_set_test_flags(petelib_no_raylib_check)
 
@@ -389,4 +505,7 @@ if (PETELIB_BUILD_TESTS)
     target_compile_definitions(petelib_aseprite_mercia_demo PRIVATE
         "PLIB_MERCIA_DIR=\"${PETELIB_MERCIA_DIR}\"")
     petelib_set_test_flags(petelib_aseprite_mercia_demo)
+
+    # A small complete game.  It plays itself, without a window, as a test.
+    add_subdirectory(examples/star_catcher)
 endif()

@@ -15,6 +15,12 @@ Every module follows these rules through its function table.
 | `plib.synth` | `petelib_synth_api.h` | Renders sounds into buffers |
 | `plib.net` | `petelib_net_api.h` | UDP sockets |
 | `plib.ui` | `petelib_ui_api.h` | Draws text |
+| `plib.jobs` | `petelib_jobs_api.h` | Runs work on other threads |
+| `plib.audio` | `petelib_audio_api.h` | Mixes sounds: groups, fades, limits, seamless loops |
+| `plib.assets` | `petelib_assets_api.h` | Loads files in the background; reloads changed ones |
+| `plib.save` | `petelib_save_api.h` | Save files that survive crashes |
+| `plib.settings` | `petelib_settings_api.h` | Named values for menus, a text file and the console |
+| `plib.crash` | `petelib_crash_api.h` | Writes a report when the game crashes |
 | `plib.devtools` | `petelib_devtools_api.h` | Screenshots; left out with `PETELIB_NO_DEVTOOLS` |
 | `game` | `petelib_game.h` | Your game |
 
@@ -138,7 +144,40 @@ Three things to check before you rely on it:
   `resume`, and every actor goes on with what it was doing.
 - **Static variables** start over in the new build. Move them into the state.
 
-`petelib_add_game_host` in CMake is the same for both.
+`petelib_add_game` and `petelib_add_game_host` in CMake work with both.
+
+## A game to ship
+
+`petelib_add_game` in CMake builds a game in one of two ways:
+
+| | `PETELIB_HOT_RELOAD=ON` (default) | `PETELIB_HOT_RELOAD=OFF` |
+|---|---|---|
+| Result | A host program and the game as a library, in `<build>/bin` | One program and a copy of its assets, in `<build>/ship/<game>` |
+| Code changes | Swapped in while it runs, with shared raylib (`BUILD_SHARED_LIBS=ON`) | Not possible: petelib's code for it is left out |
+| `assets_folder` in `plib_game_host_t` | The source folder | `assets` beside the program |
+| `is_development` | true | false; don't watch files |
+| Windows | With a console | Without a console; the last log lines are in crash reports |
+
+The game's source is the same. `examples/star_catcher` is a complete game built this
+way, and its self test runs in both.
+
+Before you ship:
+
+- Keep the `.pdb` file (Windows) or an unstripped copy (elsewhere) of each version.
+  Crash reports are of little use without it. Don't put it in the package.
+- Also define `PETELIB_NO_DEVTOOLS` if the game doesn't need the developer tools.
+- Crash reports stay on the player's machine. Ask before you send one: it can hold
+  names and paths.
+
+## Threads
+
+- **The main thread** does everything that draws or touches the window, and calls
+  `create` and `destroy`. Assets and settings belong to it entirely.
+- **Any thread** may use jobs, the mixer, saves and the core.
+- **Write files in the background:** `write_in_background` for saves and
+  `save_in_background` for settings. Creating a file can hold up a frame for a tenth
+  of a second, and a key pressed and released in that time is lost.
+- **In `suspend` and `stop`,** wait for the jobs that run your plugin's code.
 
 ## Writing a plugin that can be reloaded
 

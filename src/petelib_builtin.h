@@ -15,6 +15,12 @@
  * | plib.synth | petelib_synth_api.h |
  * | plib.net | petelib_net_api.h |
  * | plib.ui | petelib_ui_api.h |
+ * | plib.jobs | petelib_jobs_api.h |
+ * | plib.save | petelib_save_api.h |
+ * | plib.settings | petelib_settings_api.h |
+ * | plib.audio | petelib_audio_api.h |
+ * | plib.assets | petelib_assets_api.h |
+ * | plib.crash | petelib_crash_api.h |
  * | plib.devtools | petelib_devtools_api.h |
  */
 

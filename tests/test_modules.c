@@ -212,6 +212,22 @@ static void test_input(void)
     CHECK(!input->is_held(NULL, 0));
     input->pad_destroy(first);
     input->pad_destroy(NULL);
+
+    /* Bindings as text, for settings files and menus. */
+    const plib_input_binding_t full = { .keys = { KEY_SPACE, KEY_W }, .pad_buttons = { GAMEPAD_BUTTON_RIGHT_FACE_DOWN }, .pad_axis = GAMEPAD_AXIS_RIGHT_TRIGGER, .pad_axis_threshold = 0.5f };
+    static const char *const damaged[] = { "key:", "key:9999", "key:-1", "pad:0", "axis:5", "axis:5:2", "axis:5:nan", "hello", "key:65x", "key:65 key:66 key:67 key:68 key:69" };
+    char text[PLIB_INPUT_MAX_BINDING_TEXT];
+
+    CHECK(input->format_binding(&full, text, sizeof(text)) == PLIB_OK && strcmp(text, "key:32 key:87 pad:7 axis:5:0.5") == 0);
+    CHECK(input->parse_binding(text, &binding) == PLIB_OK && memcmp(&binding, &full, sizeof(full)) == 0);
+    CHECK(input->describe_binding(&full, text, sizeof(text)) == PLIB_OK && strcmp(text, "Space or W or Pad A or Pad RT") == 0);
+    CHECK(input->format_binding(&full, text, 8) == PLIB_ERROR_CAPACITY && text[0] == '\0');
+    CHECK(input->parse_binding("", &binding) == PLIB_OK && binding.keys[0] == 0);
+
+    for (size_t index = 0; index < sizeof(damaged) / sizeof(damaged[0]); ++index)
+    {
+        CHECK(input->parse_binding(damaged[index], &binding) == PLIB_ERROR_CORRUPT_DATA && binding.keys[0] == 0);
+    }
 }
 
 /* ========================================================================== */
@@ -451,7 +467,7 @@ int main(void)
     CHECK(plib_builtin_add_all(&registry));
     CHECK(!plib_builtin_add_all(&registry)); /* the names are taken */
     CHECK(plib_plugin_start_all(&registry));
-    CHECK(registry.started_count == 11);
+    CHECK(registry.started_count == 17);
 
     const size_t blocks = get_blocks();
 

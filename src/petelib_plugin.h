@@ -94,19 +94,33 @@ extern "C"
 #endif
 
 /**
+ * @def PLIB_PLUGIN_DEFINE_ENTRY
  * @brief Exports a descriptor as a library's entry point.
  *
  * @code{.c}
  * PLIB_PLUGIN_DEFINE_ENTRY(&my_descriptor)
  * @endcode
+ *
+ * To compile the same source into the program instead, define
+ * PLIB_PLUGIN_STATIC_ENTRY as a function name of its own for each plugin.  The
+ * macro then defines `const void *that_name(void)`, for plib_plugin_add_static_v2.
  * @param descriptor_pointer Pointer to the plugin's plib_plugin_desc_v2_t or plib_plugin_desc_t.
  */
-#define PLIB_PLUGIN_DEFINE_ENTRY(descriptor_pointer)                                                 \
-    PLIB_PLUGIN_C_LINKAGE PLIB_PLUGIN_EXPORT const void *plib_plugin_entry(void);                                            \
-    PLIB_PLUGIN_C_LINKAGE PLIB_PLUGIN_EXPORT const void *plib_plugin_entry(void)                                             \
-    {                                                                                              \
-        return (const void *)(descriptor_pointer);                                                 \
+#if defined(PLIB_PLUGIN_STATIC_ENTRY)
+#define PLIB_PLUGIN_DEFINE_ENTRY(descriptor_pointer)                    \
+    PLIB_PLUGIN_C_LINKAGE const void *PLIB_PLUGIN_STATIC_ENTRY(void);   \
+    PLIB_PLUGIN_C_LINKAGE const void *PLIB_PLUGIN_STATIC_ENTRY(void)    \
+    {                                                                   \
+        return (const void *)(descriptor_pointer);                      \
     }
+#else
+#define PLIB_PLUGIN_DEFINE_ENTRY(descriptor_pointer)                              \
+    PLIB_PLUGIN_C_LINKAGE PLIB_PLUGIN_EXPORT const void *plib_plugin_entry(void); \
+    PLIB_PLUGIN_C_LINKAGE PLIB_PLUGIN_EXPORT const void *plib_plugin_entry(void)  \
+    {                                                                             \
+        return (const void *)(descriptor_pointer);                                \
+    }
+#endif
 
     typedef struct plib_plugin_registry_s plib_plugin_registry_t;
 

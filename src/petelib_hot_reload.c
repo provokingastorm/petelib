@@ -20,6 +20,70 @@
 
 #include "petelib_hot_reload.h"
 
+#if defined(PETELIB_NO_HOT_RELOAD)
+
+/* Shipped games: nothing here loads code, and everything reports that. */
+
+bool plib_hot_module_load(plib_hot_module_t *const module, const char *const library_path, const char *const entry_symbol)
+{
+    (void)library_path;
+    (void)entry_symbol;
+
+    if (module != NULL)
+    {
+        memset(module, 0, sizeof(*module));
+    }
+
+    return false;
+}
+
+void plib_hot_module_set_accept(plib_hot_module_t *const module, const plib_hot_module_accept_fn accept, void *const user)
+{
+    (void)module;
+    (void)accept;
+    (void)user;
+}
+
+plib_hot_module_check_t plib_hot_module_check(plib_hot_module_t *const module)
+{
+    (void)module;
+    return PLIB_HOT_MODULE_UNCHANGED;
+}
+
+plib_hot_module_check_t plib_hot_module_check_now(plib_hot_module_t *const module)
+{
+    (void)module;
+    return PLIB_HOT_MODULE_FAILED;
+}
+
+void plib_hot_module_commit(plib_hot_module_t *const module)
+{
+    (void)module;
+}
+
+void plib_hot_module_reject(plib_hot_module_t *const module)
+{
+    (void)module;
+}
+
+bool plib_hot_module_poll(plib_hot_module_t *const module)
+{
+    (void)module;
+    return false;
+}
+
+void plib_hot_module_unload(plib_hot_module_t *const module)
+{
+    (void)module;
+}
+
+const char *plib_hot_module_get_last_error(void)
+{
+    return "petelib was built without hot reload (PETELIB_HOT_RELOAD is OFF)";
+}
+
+#else
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOGDI
@@ -826,3 +890,5 @@ const char *plib_hot_module_get_last_error(void)
 {
     return last_error;
 }
+
+#endif /* PETELIB_NO_HOT_RELOAD */

@@ -3,6 +3,10 @@
  * @brief The input mapper as a plugin (see petelib_input_api.h).
  */
 
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
 #include "petelib_input.h"
 #include "petelib_internal.h"
 
@@ -150,6 +154,331 @@ static plib_vec2_t get_move(const plib_input_pad_t *const pad)
     return move;
 }
 
+/* ========================================================================== */
+/* Rebinding                                                                  */
+/* ========================================================================== */
+
+#define FIRST_KEY 32
+#define LAST_KEY 348 /**< raylib's highest KEY_* */
+#define LAST_PAD_BUTTON GAMEPAD_BUTTON_RIGHT_THUMB
+#define LAST_AXIS GAMEPAD_AXIS_RIGHT_TRIGGER
+#define TRIGGER_THRESHOLD 0.5f
+
+static plib_result_t detect_binding(const uint32_t gamepad_mask, plib_input_binding_t *const out_binding)
+{
+    if (out_binding == NULL)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    memset(out_binding, 0, sizeof(*out_binding));
+
+    for (int key = FIRST_KEY; key <= LAST_KEY; ++key)
+    {
+        if (IsKeyPressed(key))
+        {
+            out_binding->keys[0] = key;
+            return PLIB_OK;
+        }
+    }
+
+    for (int gamepad = 0; gamepad < PLIB_INPUT_MAX_GAMEPADS; ++gamepad)
+    {
+        if ((gamepad_mask != 0 && (gamepad_mask & (1u << gamepad)) == 0) || !IsGamepadAvailable(gamepad))
+        {
+            continue;
+        }
+
+        for (int button = GAMEPAD_BUTTON_LEFT_FACE_UP; button <= LAST_PAD_BUTTON; ++button)
+        {
+            const bool is_trigger = button == GAMEPAD_BUTTON_LEFT_TRIGGER_2 || button == GAMEPAD_BUTTON_RIGHT_TRIGGER_2;
+
+            if (IsGamepadButtonPressed(gamepad, button) && !is_trigger)
+            {
+                out_binding->pad_buttons[0] = button;
+                return PLIB_OK;
+            }
+
+            /* Triggers are kept as an axis, which works with every gamepad. */
+            if (IsGamepadButtonPressed(gamepad, button))
+            {
+                out_binding->pad_axis = (button == GAMEPAD_BUTTON_LEFT_TRIGGER_2) ? GAMEPAD_AXIS_LEFT_TRIGGER : GAMEPAD_AXIS_RIGHT_TRIGGER;
+                out_binding->pad_axis_threshold = TRIGGER_THRESHOLD;
+                return PLIB_OK;
+            }
+        }
+    }
+
+    return PLIB_ERROR_NOT_FOUND;
+}
+
+/** @brief Adds a word, with `separator` in front if it isn't the first.  @return false when full. */
+static bool add_word(char *const text, const size_t capacity, const char *const separator, const char *const word)
+{
+    const size_t length = strlen(text);
+    const int added = snprintf(text + length, capacity - length, "%s%s", (length > 0) ? separator : "", word);
+
+    return added >= 0 && (size_t)added < capacity - length;
+}
+
+static plib_result_t format_binding(const plib_input_binding_t *const binding, char *const out_text, const size_t capacity)
+{
+    char word[48];
+    bool is_complete = true;
+
+    if (out_text == NULL || capacity == 0)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    out_text[0] = '\0';
+
+    if (binding == NULL)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    for (int slot = 0; slot < PLIB_INPUT_MAX_KEYS; ++slot)
+    {
+        if (binding->keys[slot] != KEY_NULL)
+        {
+            snprintf(word, sizeof(word), "key:%d", binding->keys[slot]);
+
+            is_complete = add_word(out_text, capacity, " ", word) && is_complete;
+        }
+    }
+
+    for (int slot = 0; slot < PLIB_INPUT_MAX_PAD_BUTTONS; ++slot)
+    {
+        if (binding->pad_buttons[slot] != GAMEPAD_BUTTON_UNKNOWN)
+        {
+            snprintf(word, sizeof(word), "pad:%d", binding->pad_buttons[slot]);
+
+            is_complete = add_word(out_text, capacity, " ", word) && is_complete;
+        }
+    }
+
+    if (binding->pad_axis_threshold > 0.0f)
+    {
+        snprintf(word, sizeof(word), "axis:%d:%.3g", binding->pad_axis, (double)binding->pad_axis_threshold);
+
+        is_complete = add_word(out_text, capacity, " ", word) && is_complete;
+    }
+
+    if (!is_complete)
+    {
+        out_text[0] = '\0';
+        return PLIB_ERROR_CAPACITY;
+    }
+
+    return PLIB_OK;
+}
+
+/** @brief Reads "name:number" at `*text` and moves past it. */
+static bool take_number(const char **const text, const char *const name, const long low, const long high, int *const out_value)
+{
+    const size_t length = strlen(name);
+    char *end = NULL;
+
+    if (strncmp(*text, name, length) != 0)
+    {
+        return false;
+    }
+
+    const long value = strtol(*text + length, &end, 10);
+
+    if (end == *text + length || value < low || value > high)
+    {
+        return false;
+    }
+
+    *out_value = (int)value;
+    *text = end;
+    return true;
+}
+
+static bool take_axis(const char **const text, plib_input_binding_t *const binding)
+{
+    char *end = NULL;
+
+    if (!take_number(text, "axis:", 0, LAST_AXIS, &binding->pad_axis) || **text != ':')
+    {
+        return false;
+    }
+
+    const double threshold = strtod(*text + 1, &end);
+
+    if (end == *text + 1 || !isfinite(threshold) || threshold <= 0.0 || threshold > 1.0)
+    {
+        return false;
+    }
+
+    binding->pad_axis_threshold = (float)threshold;
+    *text = end;
+    return true;
+}
+
+static plib_result_t parse_binding(const char *text, plib_input_binding_t *const out_binding)
+{
+    int key_count = 0;
+    int button_count = 0;
+
+    if (out_binding == NULL)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    memset(out_binding, 0, sizeof(*out_binding));
+
+    if (text == NULL)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    while (*text != '\0')
+    {
+        const bool is_key = key_count < PLIB_INPUT_MAX_KEYS && take_number(&text, "key:", 1, LAST_KEY, &out_binding->keys[key_count]);
+        const bool is_button = !is_key && button_count < PLIB_INPUT_MAX_PAD_BUTTONS && take_number(&text, "pad:", 1, LAST_PAD_BUTTON, &out_binding->pad_buttons[button_count]);
+
+        if ((!is_key && !is_button && !take_axis(&text, out_binding)) || (*text != ' ' && *text != '\0'))
+        {
+            memset(out_binding, 0, sizeof(*out_binding));
+            return PLIB_ERROR_CORRUPT_DATA;
+        }
+
+        key_count += is_key;
+        button_count += is_button;
+
+        while (*text == ' ')
+        {
+            text += 1;
+        }
+    }
+
+    return PLIB_OK;
+}
+
+static void get_key_name(const int key, char *const out_name, const size_t capacity)
+{
+    static const struct
+    {
+        int key;
+        const char *name;
+    } names[] = {
+        { KEY_SPACE, "Space" }, { KEY_ESCAPE, "Escape" }, { KEY_ENTER, "Enter" }, { KEY_TAB, "Tab" }, { KEY_BACKSPACE, "Backspace" },
+        { KEY_INSERT, "Insert" }, { KEY_DELETE, "Delete" }, { KEY_RIGHT, "Right" }, { KEY_LEFT, "Left" }, { KEY_DOWN, "Down" }, { KEY_UP, "Up" },
+        { KEY_PAGE_UP, "Page Up" }, { KEY_PAGE_DOWN, "Page Down" }, { KEY_HOME, "Home" }, { KEY_END, "End" }, { KEY_CAPS_LOCK, "Caps Lock" },
+        { KEY_LEFT_SHIFT, "Left Shift" }, { KEY_LEFT_CONTROL, "Left Ctrl" }, { KEY_LEFT_ALT, "Left Alt" },
+        { KEY_RIGHT_SHIFT, "Right Shift" }, { KEY_RIGHT_CONTROL, "Right Ctrl" }, { KEY_RIGHT_ALT, "Right Alt" }, { KEY_KP_ENTER, "Keypad Enter" },
+    };
+
+    for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); ++index)
+    {
+        if (names[index].key == key)
+        {
+            snprintf(out_name, capacity, "%s", names[index].name);
+            return;
+        }
+    }
+
+    if (key >= KEY_F1 && key <= KEY_F12)
+    {
+        snprintf(out_name, capacity, "F%d", key - KEY_F1 + 1);
+    }
+    else if (key >= KEY_KP_0 && key <= KEY_KP_9)
+    {
+        snprintf(out_name, capacity, "Keypad %d", key - KEY_KP_0);
+    }
+    else if (key > ' ' && key < 127)
+    {
+        snprintf(out_name, capacity, "%c", key);
+    }
+    else
+    {
+        snprintf(out_name, capacity, "Key %d", key);
+    }
+}
+
+static const char *get_pad_name(const int button)
+{
+    static const char *const names[LAST_PAD_BUTTON + 1] = { "?", "Pad Up", "Pad Right", "Pad Down", "Pad Left", "Pad Y", "Pad B", "Pad A", "Pad X", "Pad LB", "Pad LT", "Pad RB", "Pad RT", "Pad Back", "Pad Guide", "Pad Start", "Pad Left Stick", "Pad Right Stick" };
+
+    return (button > 0 && button <= LAST_PAD_BUTTON) ? names[button] : names[0];
+}
+
+static plib_result_t describe_binding(const plib_input_binding_t *const binding, char *const out_text, const size_t capacity)
+{
+    static const char *const axis_names[LAST_AXIS + 1] = { "Pad Stick Right", "Pad Stick Down", "Pad Right Stick Right", "Pad Right Stick Down", "Pad LT", "Pad RT" };
+    char word[32];
+    bool is_complete = true;
+
+    if (out_text == NULL || capacity == 0)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    out_text[0] = '\0';
+
+    if (binding == NULL)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    for (int slot = 0; slot < PLIB_INPUT_MAX_KEYS; ++slot)
+    {
+        if (binding->keys[slot] != KEY_NULL)
+        {
+            get_key_name(binding->keys[slot], word, sizeof(word));
+
+            is_complete = add_word(out_text, capacity, " or ", word) && is_complete;
+        }
+    }
+
+    for (int slot = 0; slot < PLIB_INPUT_MAX_PAD_BUTTONS; ++slot)
+    {
+        if (binding->pad_buttons[slot] != GAMEPAD_BUTTON_UNKNOWN)
+        {
+            is_complete = add_word(out_text, capacity, " or ", get_pad_name(binding->pad_buttons[slot])) && is_complete;
+        }
+    }
+
+    if (binding->pad_axis_threshold > 0.0f && binding->pad_axis >= 0 && binding->pad_axis <= LAST_AXIS)
+    {
+        is_complete = add_word(out_text, capacity, " or ", axis_names[binding->pad_axis]) && is_complete;
+    }
+
+    if (!is_complete)
+    {
+        out_text[0] = '\0';
+        return PLIB_ERROR_CAPACITY;
+    }
+
+    return PLIB_OK;
+}
+
+static plib_result_t get_pointer(plib_input_pointer_t *const out_pointer)
+{
+    if (out_pointer == NULL || out_pointer->struct_size < sizeof(*out_pointer))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    /* raylib reports the first finger as the mouse too. */
+    const Vector2 position = GetMousePosition();
+    const Vector2 movement = GetMouseDelta();
+
+    out_pointer->position = (plib_vec2_t){ position.x, position.y };
+    out_pointer->movement = (plib_vec2_t){ movement.x, movement.y };
+    out_pointer->wheel = GetMouseWheelMove();
+    out_pointer->is_held = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    out_pointer->is_pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    out_pointer->is_released = IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+    out_pointer->is_second_held = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+    out_pointer->is_second_pressed = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    out_pointer->touch_count = GetTouchPointCount();
+    return PLIB_OK;
+}
+
 static const plib_input_api_t input_api = {
     .struct_size = sizeof(plib_input_api_t),
     .pad_create = pad_create,
@@ -163,6 +492,11 @@ static const plib_input_api_t input_api = {
     .is_held = is_held,
     .is_using_gamepad = is_using_gamepad,
     .get_move = get_move,
+    .detect_binding = detect_binding,
+    .format_binding = format_binding,
+    .parse_binding = parse_binding,
+    .describe_binding = describe_binding,
+    .get_pointer = get_pointer,
 };
 
 PLIB_INTERNAL_DEFINE_PLUGIN(input, INPUT, input_api, NULL, 0)

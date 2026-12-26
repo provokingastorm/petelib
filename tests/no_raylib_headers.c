@@ -4,15 +4,21 @@
  */
 
 #include "petelib_aseprite_api.h"
+#include "petelib_assets_api.h"
+#include "petelib_audio_api.h"
 #include "petelib_behavior_api.h"
 #include "petelib_builtin.h"
 #include "petelib_console_api.h"
 #include "petelib_core.h"
+#include "petelib_crash_api.h"
 #include "petelib_devtools_api.h"
 #include "petelib_game.h"
 #include "petelib_input_api.h"
+#include "petelib_jobs_api.h"
 #include "petelib_net_api.h"
 #include "petelib_plugin.h"
+#include "petelib_save_api.h"
+#include "petelib_settings_api.h"
 #include "petelib_synth_api.h"
 #include "petelib_ui_api.h"
 
