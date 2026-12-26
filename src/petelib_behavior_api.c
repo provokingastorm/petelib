@@ -1,0 +1,406 @@
+/**
+ * @file petelib_behavior_api.c
+ * @brief Behavior trees as a plugin (see petelib_behavior_api.h).
+ */
+
+#include <stdio.h>
+
+#include "petelib_behavior_api.h"
+#include "petelib_internal.h"
+
+#define MESSAGE_SIZE 160
+
+struct plib_behavior_graph_s
+{
+    const plib_core_api_t *core;
+    plib_behavior_tree_t tree;
+    char names[PLIB_BEHAVIOR_MAX_NODES][PLIB_BEHAVIOR_MAX_NAME]; /**< the caller's may vanish in a reload */
+};
+
+struct plib_behavior_profile_s
+{
+    const plib_core_api_t *core;
+    plib_behavior_style_t style;
+};
+
+struct plib_behavior_agent_s
+{
+    const plib_core_api_t *core;
+    plib_behavior_actor_t actor;
+};
+
+/* ========================================================================== */
+/* Trees                                                                      */
+/* ========================================================================== */
+
+static plib_result_t tree_create(const plib_core_api_t *const core, plib_behavior_graph_t **const out_tree)
+{
+    if (out_tree != NULL)
+    {
+        *out_tree = NULL;
+    }
+
+    if (core == NULL || out_tree == NULL)
+    {
+        return plib_internal_bad_call(core, PLIB_BEHAVIOR_API_NAME, "tree_create: a pointer is NULL");
+    }
+
+    plib_behavior_graph_t *const graph = (plib_behavior_graph_t *)plib_internal_allocate(core, PLIB_BEHAVIOR_API_NAME, sizeof(*graph));
+
+    if (graph == NULL)
+    {
+        return PLIB_ERROR_OUT_OF_MEMORY;
+    }
+
+    graph->core = core;
+    plib_behavior_tree_init(&graph->tree);
+
+    *out_tree = graph;
+    return PLIB_OK;
+}
+
+static void tree_destroy(plib_behavior_graph_t *const graph)
+{
+    if (graph != NULL)
+    {
+        graph->core->release(graph);
+    }
+}
+
+static bool has_functions(const plib_behavior_node_config_t *const config)
+{
+    return config->relevance != NULL || config->enter != NULL || config->update != NULL || config->exit != NULL;
+}
+
+/** @brief Can a node with this config be added?  `config` may be NULL. */
+static plib_result_t check_node(const plib_behavior_graph_t *const graph, const plib_behavior_node_config_t *const config, int32_t *const out_node)
+{
+    if (out_node != NULL)
+    {
+        *out_node = PLIB_BEHAVIOR_INVALID_NODE;
+    }
+
+    if (graph == NULL || out_node == NULL)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    if (config != NULL && config->name != NULL && strlen(config->name) >= PLIB_BEHAVIOR_MAX_NAME)
+    {
+        return plib_internal_bad_call(graph->core, PLIB_BEHAVIOR_API_NAME, "a node's name is too long");
+    }
+
+    if (config != NULL && has_functions(config) && (config->name == NULL || config->name[0] == '\0'))
+    {
+        return plib_internal_bad_call(graph->core, PLIB_BEHAVIOR_API_NAME, "a node with functions needs a name");
+    }
+
+    return (graph->tree.node_count >= PLIB_BEHAVIOR_MAX_NODES) ? PLIB_ERROR_CAPACITY : PLIB_OK;
+}
+
+/** @brief Copies the new node's name and reports its index. */
+static plib_result_t finish_node(plib_behavior_graph_t *const graph, const int node, int32_t *const out_node)
+{
+    if (node == PLIB_BEHAVIOR_INVALID_NODE)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    plib_behavior_node_config_t *const config = &graph->tree.nodes[node].config;
+
+    if (config->name != NULL)
+    {
+        memcpy(graph->names[node], config->name, strlen(config->name) + 1);
+
+        config->name = graph->names[node];
+    }
+
+    *out_node = node;
+    return PLIB_OK;
+}
+
+static plib_result_t tree_add_action(plib_behavior_graph_t *const graph, const plib_behavior_node_config_t *const config, int32_t *const out_node)
+{
+    const plib_result_t result = check_node(graph, config, out_node);
+
+    return (result == PLIB_OK) ? finish_node(graph, plib_behavior_add_action(&graph->tree, config), out_node) : result;
+}
+
+static plib_result_t tree_add_decider(plib_behavior_graph_t *const graph, const plib_behavior_node_type_t type, const plib_behavior_node_config_t *const config, int32_t *const out_node)
+{
+    const plib_result_t result = check_node(graph, config, out_node);
+
+    return (result == PLIB_OK) ? finish_node(graph, plib_behavior_add_decider(&graph->tree, type, config), out_node) : result;
+}
+
+static plib_result_t tree_add_impulse(plib_behavior_graph_t *const graph, const int32_t target, const plib_behavior_node_config_t *const config, int32_t *const out_node)
+{
+    const plib_result_t result = check_node(graph, config, out_node);
+
+    return (result == PLIB_OK) ? finish_node(graph, plib_behavior_add_impulse(&graph->tree, target, config), out_node) : result;
+}
+
+static bool is_node(const plib_behavior_graph_t *const graph, const int32_t node)
+{
+    return graph != NULL && node >= 0 && node < graph->tree.node_count;
+}
+
+static plib_result_t tree_add_child(plib_behavior_graph_t *const graph, const int32_t parent, const int32_t child, const float weight)
+{
+    if (!is_node(graph, parent) || !is_node(graph, child))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    if (graph->tree.nodes[parent].child_count >= PLIB_BEHAVIOR_MAX_CHILDREN)
+    {
+        return PLIB_ERROR_CAPACITY;
+    }
+
+    return plib_behavior_add_weighted_child(&graph->tree, parent, child, weight) ? PLIB_OK : PLIB_ERROR_INVALID_ARGUMENT;
+}
+
+static plib_result_t tree_set_root(plib_behavior_graph_t *const graph, const int32_t node)
+{
+    if (!is_node(graph, node))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    plib_behavior_set_root(&graph->tree, node);
+    return PLIB_OK;
+}
+
+static const plib_behavior_binding_t *find_binding(const plib_behavior_binding_t *const bindings, const int32_t binding_count, const char *const name)
+{
+    for (int32_t index = 0; index < binding_count; ++index)
+    {
+        if (bindings[index].name != NULL && strcmp(bindings[index].name, name) == 0)
+        {
+            return &bindings[index];
+        }
+    }
+
+    return NULL;
+}
+
+/** @brief Does the binding have every function that the node has now? */
+static bool covers_node(const plib_behavior_binding_t *const binding, const plib_behavior_node_config_t *const config)
+{
+    return binding != NULL && (config->relevance == NULL || binding->relevance != NULL) && (config->enter == NULL || binding->enter != NULL) && (config->update == NULL || binding->update != NULL) && (config->exit == NULL || binding->exit != NULL);
+}
+
+static plib_result_t tree_bind(plib_behavior_graph_t *const graph, const plib_behavior_binding_t *const bindings, const int32_t binding_count)
+{
+    if (graph == NULL || bindings == NULL || binding_count < 0)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    /* All or nothing: a half-bound tree would call code that is gone. */
+    for (int node = 0; node < graph->tree.node_count; ++node)
+    {
+        const plib_behavior_node_config_t *const config = &graph->tree.nodes[node].config;
+
+        if (has_functions(config) && !covers_node(find_binding(bindings, binding_count, config->name), config))
+        {
+            char message[MESSAGE_SIZE];
+
+            snprintf(message, sizeof(message), "tree_bind: no complete binding for node '%s'", config->name);
+            graph->core->log(PLIB_LOG_ERROR, PLIB_BEHAVIOR_API_NAME, message);
+            return PLIB_ERROR_NOT_FOUND;
+        }
+    }
+
+    for (int node = 0; node < graph->tree.node_count; ++node)
+    {
+        plib_behavior_node_config_t *const config = &graph->tree.nodes[node].config;
+
+        if (has_functions(config))
+        {
+            const plib_behavior_binding_t *const binding = find_binding(bindings, binding_count, config->name);
+
+            config->relevance = binding->relevance;
+            config->enter = binding->enter;
+            config->update = binding->update;
+            config->exit = binding->exit;
+        }
+    }
+
+    return PLIB_OK;
+}
+
+static const char *tree_get_node_name(const plib_behavior_graph_t *const graph, const int32_t node)
+{
+    return plib_behavior_get_node_name((graph != NULL) ? &graph->tree : NULL, node);
+}
+
+/* ========================================================================== */
+/* Styles                                                                     */
+/* ========================================================================== */
+
+static plib_result_t style_create(const plib_core_api_t *const core, const plib_behavior_profile_t *const parent, plib_behavior_profile_t **const out_style)
+{
+    if (out_style != NULL)
+    {
+        *out_style = NULL;
+    }
+
+    if (core == NULL || out_style == NULL)
+    {
+        return plib_internal_bad_call(core, PLIB_BEHAVIOR_API_NAME, "style_create: a pointer is NULL");
+    }
+
+    plib_behavior_profile_t *const profile = (plib_behavior_profile_t *)plib_internal_allocate(core, PLIB_BEHAVIOR_API_NAME, sizeof(*profile));
+
+    if (profile == NULL)
+    {
+        return PLIB_ERROR_OUT_OF_MEMORY;
+    }
+
+    profile->core = core;
+    plib_behavior_style_init(&profile->style, (parent != NULL) ? &parent->style : NULL);
+
+    *out_style = profile;
+    return PLIB_OK;
+}
+
+static void style_destroy(plib_behavior_profile_t *const profile)
+{
+    if (profile != NULL)
+    {
+        profile->core->release(profile);
+    }
+}
+
+static plib_result_t style_set(plib_behavior_profile_t *const profile, const int32_t node, const plib_behavior_style_setting_t setting)
+{
+    if (profile == NULL || node < 0 || node >= PLIB_BEHAVIOR_MAX_NODES)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    plib_behavior_style_set(&profile->style, node, setting);
+    return PLIB_OK;
+}
+
+/* ========================================================================== */
+/* Actors                                                                     */
+/* ========================================================================== */
+
+static plib_result_t actor_create(const plib_core_api_t *const core, const plib_behavior_graph_t *const graph, const plib_behavior_profile_t *const profile, void *const context, plib_behavior_agent_t **const out_actor)
+{
+    if (out_actor != NULL)
+    {
+        *out_actor = NULL;
+    }
+
+    if (core == NULL || graph == NULL || out_actor == NULL)
+    {
+        return plib_internal_bad_call(core, PLIB_BEHAVIOR_API_NAME, "actor_create: a pointer is NULL");
+    }
+
+    plib_behavior_agent_t *const agent = (plib_behavior_agent_t *)plib_internal_allocate(core, PLIB_BEHAVIOR_API_NAME, sizeof(*agent));
+
+    if (agent == NULL)
+    {
+        return PLIB_ERROR_OUT_OF_MEMORY;
+    }
+
+    agent->core = core;
+    plib_behavior_actor_init(&agent->actor, &graph->tree, (profile != NULL) ? &profile->style : NULL, context);
+
+    *out_actor = agent;
+    return PLIB_OK;
+}
+
+static void actor_destroy(plib_behavior_agent_t *const agent)
+{
+    if (agent != NULL)
+    {
+        agent->core->release(agent);
+    }
+}
+
+static void actor_set_context(plib_behavior_agent_t *const agent, void *const context)
+{
+    if (agent != NULL)
+    {
+        agent->actor.context = context;
+    }
+}
+
+static plib_behavior_status_t actor_tick(plib_behavior_agent_t *const agent, const float delta_seconds)
+{
+    return (agent != NULL) ? plib_behavior_actor_tick(&agent->actor, delta_seconds) : PLIB_BEHAVIOR_STATUS_FAILED;
+}
+
+static void actor_stop(plib_behavior_agent_t *const agent)
+{
+    if (agent != NULL)
+    {
+        plib_behavior_actor_stop(&agent->actor);
+    }
+}
+
+static void actor_set_tags(plib_behavior_agent_t *const agent, const uint32_t active_tags)
+{
+    if (agent != NULL)
+    {
+        plib_behavior_actor_set_tags(&agent->actor, active_tags);
+    }
+}
+
+static plib_result_t actor_post_stimulus(plib_behavior_agent_t *const agent, const int32_t stimulus, const float duration_seconds)
+{
+    if (agent == NULL || stimulus < 0 || stimulus >= PLIB_BEHAVIOR_MAX_STIMULI)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    plib_behavior_actor_post_stimulus(&agent->actor, stimulus, duration_seconds);
+    return PLIB_OK;
+}
+
+static bool actor_has_stimulus(const plib_behavior_agent_t *const agent, const int32_t stimulus)
+{
+    return agent != NULL && plib_behavior_actor_has_stimulus(&agent->actor, stimulus);
+}
+
+static bool actor_is_node_active(const plib_behavior_agent_t *const agent, const int32_t node)
+{
+    return agent != NULL && plib_behavior_actor_is_node_active(&agent->actor, node);
+}
+
+static int32_t actor_get_active_path(const plib_behavior_agent_t *const agent, int32_t *const out_nodes, const int32_t capacity)
+{
+    return (agent != NULL && out_nodes != NULL && capacity > 0) ? plib_behavior_actor_get_active_path(&agent->actor, out_nodes, capacity) : 0;
+}
+
+static const plib_behavior_api_t behavior_api = {
+    .struct_size = sizeof(plib_behavior_api_t),
+    .tree_create = tree_create,
+    .tree_destroy = tree_destroy,
+    .tree_add_action = tree_add_action,
+    .tree_add_decider = tree_add_decider,
+    .tree_add_impulse = tree_add_impulse,
+    .tree_add_child = tree_add_child,
+    .tree_set_root = tree_set_root,
+    .tree_bind = tree_bind,
+    .tree_get_node_name = tree_get_node_name,
+    .style_create = style_create,
+    .style_destroy = style_destroy,
+    .style_set = style_set,
+    .actor_create = actor_create,
+    .actor_destroy = actor_destroy,
+    .actor_set_context = actor_set_context,
+    .actor_tick = actor_tick,
+    .actor_stop = actor_stop,
+    .actor_set_tags = actor_set_tags,
+    .actor_post_stimulus = actor_post_stimulus,
+    .actor_has_stimulus = actor_has_stimulus,
+    .actor_is_node_active = actor_is_node_active,
+    .actor_get_active_path = actor_get_active_path,
+};
+
+PLIB_INTERNAL_DEFINE_PLUGIN(behavior, BEHAVIOR, behavior_api, NULL, 0)

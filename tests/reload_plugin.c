@@ -64,7 +64,7 @@ static bool on_reload(const plib_plugin_context_t *const context)
 }
 
 static const plib_plugin_desc_t descriptor = {
-    .abi_version = PLIB_PLUGIN_ABI_VERSION + (PLIB_RELOAD_VARIANT == VARIANT_WRONG_ABI),
+    .abi_version = (PLIB_RELOAD_VARIANT == VARIANT_WRONG_ABI) ? 99 : PLIB_PLUGIN_ABI_VERSION,
     .name = (PLIB_RELOAD_VARIANT == VARIANT_RENAMED) ? "someone_else" : "reload",
     .version = (PLIB_RELOAD_VARIANT == VARIANT_LOWER_VERSION) ? 1 : 2,
     .api = &api,

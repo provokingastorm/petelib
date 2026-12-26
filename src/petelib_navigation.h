@@ -43,6 +43,7 @@
 #include <stdint.h>
 
 #include "petelib_core.h"
+#include "petelib_plugin.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -158,6 +159,14 @@ extern "C"
      * @return The table.  Never NULL.
      */
     const plib_navigation_api_v2_t *plib_navigation_get_api_v2(void);
+
+    /**
+     * @brief Navigation as a plugin called PLIB_NAVIGATION_API_NAME, for plib_plugin_add_static_v2.
+     *
+     * Other plugins can then require it and find it with context->find_api.
+     * @return The descriptor.
+     */
+    const plib_plugin_desc_v2_t *plib_navigation_get_plugin_desc_v2(void);
 
 #ifdef __cplusplus
 }

@@ -7,6 +7,7 @@
 #define PETELIB_MATH_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "raylib.h"
 
@@ -59,6 +60,26 @@ extern "C"
      * @return true with the given probability: never at 0, always at 1.
      */
     bool plib_random_chance(float probability);
+
+    /**
+     * @brief plib_random_float_range from a stream of the caller's own.
+     *
+     * The other two functions share raylib's generator.  With a stream, the numbers depend on
+     * nothing else, so a replay or another computer gets the same ones.
+     * @param[in,out] stream The stream's state.  Start it with any seed.
+     * @param min_value Lower bound.
+     * @param max_value Upper bound.
+     * @return The random value.
+     */
+    float plib_random_float_range_from(uint64_t *stream, float min_value, float max_value);
+
+    /**
+     * @brief plib_random_chance from a stream of the caller's own.
+     * @param[in,out] stream The stream's state.
+     * @param probability Probability of success (0.0 .. 1.0).
+     * @return true with the given probability: never at 0, always at 1.
+     */
+    bool plib_random_chance_from(uint64_t *stream, float probability);
 
 #ifdef __cplusplus
 }

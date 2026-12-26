@@ -50,6 +50,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "petelib_aseprite_api.h"
+#include "petelib_core.h"
 #include "raylib.h"
 
 #ifdef __cplusplus
@@ -57,19 +59,9 @@ extern "C"
 {
 #endif
 
-#define PLIB_ASEPRITE_NAME_MAX 64
-#define PLIB_ASEPRITE_NO_TAG (-1) /**< no tag: the whole file */
 /** @brief Most RGBA image data one document, or its atlas, may take (1 GiB).  Damaged or hostile
  * files that claim more are rejected before anything that large is allocated. */
 #define PLIB_ASEPRITE_MAX_BYTES (1024 * 1024 * 1024)
-
-    typedef enum plib_aseprite_direction_e
-    {
-        PLIB_ASEPRITE_FORWARD = 0,
-        PLIB_ASEPRITE_REVERSE = 1,
-        PLIB_ASEPRITE_PING_PONG = 2,
-        PLIB_ASEPRITE_PING_PONG_REVERSE = 3
-    } plib_aseprite_direction_t;
 
     typedef enum plib_aseprite_layer_type_e
     {
@@ -185,6 +177,8 @@ extern "C"
         int palette_count;
         Color *palette;
         int transparent_index; /**< indexed sprites only */
+
+        const plib_core_api_t *core; /**< where the memory came from; NULL: nothing is loaded */
     } plib_aseprite_t;
 
     /** @name Document
@@ -209,6 +203,18 @@ extern "C"
      * @return true on success, false on failure.
      */
     bool plib_aseprite_load_from_memory(plib_aseprite_t *ase, const void *data, size_t size);
+
+    /**
+     * @brief plib_aseprite_load_from_memory with a core of the caller's choice, and a reason.
+     * @param[out] ase Receives the parsed document; empty on failure.
+     * @param core Where the memory comes from.
+     * @param data The file's bytes.  Not kept.
+     * @param size Size of `data` in bytes.
+     * @param[out] out_error Receives what is wrong with the file, or NULL.  May be NULL.
+     * @return PLIB_ERROR_CORRUPT_DATA, PLIB_ERROR_UNSUPPORTED, PLIB_ERROR_CAPACITY (over
+     *     #PLIB_ASEPRITE_MAX_BYTES) or PLIB_ERROR_OUT_OF_MEMORY on failure.
+     */
+    plib_result_t plib_aseprite_load_with_core(plib_aseprite_t *ase, const plib_core_api_t *core, const void *data, size_t size, const char **out_error);
 
     /**
      * @brief Releases everything and zeroes `*ase`.  Safe on a zeroed struct.
@@ -381,28 +387,6 @@ extern "C"
     /** @} */
 
     /* --- Animation player -------------------------------------------------- */
-
-    /**
-     * @brief A tag player.
-     *
-     * Plain data; one per animated thing.  Several players can share one document.
-     */
-    typedef struct plib_aseprite_anim_s
-    {
-        int tag;       /**< PLIB_ASEPRITE_NO_TAG plays every frame of the file */
-        int frame;     /**< the frame to draw (absolute frame index) */
-        int from, to;  /**< the range being played */
-        plib_aseprite_direction_t direction;
-        /** @brief Copied from the tag by play; 0 loops forever.  Overwrite after play to force
-         * e.g. a one-shot. */
-        int repeat;
-        int step;      /**< +1 or -1; 0 before the first play */
-        int pass;      /**< passes completed so far */
-        float elapsed_ms; /**< time spent on the current frame */
-        float speed;      /**< playback rate, 1 = as authored */
-        bool finished;    /**< a non-looping tag reached its end; frame holds */
-        bool looped;      /**< a pass completed during the last update */
-    } plib_aseprite_anim_t;
 
     /** @name Animation player
      * @{ */

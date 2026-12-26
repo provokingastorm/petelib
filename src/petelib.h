@@ -18,9 +18,13 @@
  * - petelib_console.h: in-game command prompt and history
  * - petelib_devtools.h: shared CLI and screenshot helpers
  * - petelib_hot_reload.h: reloading game code from a shared library
- * - petelib_game_module.h: common hot-reload game module interface
+ * - petelib_game.h: the game as a plugin that the game host reloads
+ * - petelib_game_module.h: the older game module interface
  * - petelib_plugin.h: subsystems as static or shared library plugins
- * - petelib_net.h: UDP sockets, packet helpers, and a headless clock
+ * - petelib_builtin.h: petelib's own modules as plugins; each has a
+ *   petelib_<module>_api.h with its function table
+ * - petelib_net.h: UDP sockets and a headless clock
+ * - petelib_packet.h: packet readers and writers, reliable messages
  * - petelib_input.h: keyboard + gamepads -> one virtual pad
  * - petelib_aseprite.h: Aseprite (.ase) loader, sprite atlas and tag player
  *
@@ -48,5 +52,11 @@
 #include "petelib_net.h"
 #include "petelib_input.h"
 #include "petelib_aseprite.h"
+#include "petelib_behavior_api.h"
+#include "petelib_builtin.h"
+#include "petelib_console_api.h"
+#include "petelib_game.h"
+#include "petelib_net_api.h"
+#include "petelib_ui_api.h"
 
 #endif /* PETELIB_H */

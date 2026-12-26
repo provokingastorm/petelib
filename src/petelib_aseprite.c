@@ -23,6 +23,7 @@
 #define ASE_HEADER_MAGIC 0xA5E0u
 #define ASE_FRAME_MAGIC 0xF1FAu
 #define ASE_HEADER_SIZE 128u
+#define ASE_OWNER "plib.aseprite"
 #define ASE_MAX_LEVELS 64
 #define ASE_ATLAS_PAGE_SIZE 8192 /* wide support, old and mobile GPUs included */
 #define ASE_MAX_TEXTURE_SIZE 16384
@@ -294,46 +295,39 @@ static void inflate_codes(inflate_t *const state, const huffman_t *const length_
 
 static void inflate_fixed(inflate_t *const state)
 {
-    static huffman_t length_table;
-    static huffman_t distance_table;
-    static bool built = false;
+    huffman_t length_table;
+    huffman_t distance_table;
+    short lengths[288];
+    int symbol = 0;
 
-    if (!built)
+    for (; symbol < 144; ++symbol)
     {
-        short lengths[288];
-        int symbol = 0;
-
-        for (; symbol < 144; ++symbol)
-        {
-            lengths[symbol] = 8;
-        }
-
-        for (; symbol < 256; ++symbol)
-        {
-            lengths[symbol] = 9;
-        }
-
-        for (; symbol < 280; ++symbol)
-        {
-            lengths[symbol] = 7;
-        }
-
-        for (; symbol < 288; ++symbol)
-        {
-            lengths[symbol] = 8;
-        }
-
-        huffman_build(&length_table, lengths, 288);
-
-        for (symbol = 0; symbol < 30; ++symbol)
-        {
-            lengths[symbol] = 5;
-        }
-
-        huffman_build(&distance_table, lengths, 30);
-
-        built = true;
+        lengths[symbol] = 8;
     }
+
+    for (; symbol < 256; ++symbol)
+    {
+        lengths[symbol] = 9;
+    }
+
+    for (; symbol < 280; ++symbol)
+    {
+        lengths[symbol] = 7;
+    }
+
+    for (; symbol < 288; ++symbol)
+    {
+        lengths[symbol] = 8;
+    }
+
+    huffman_build(&length_table, lengths, 288);
+
+    for (symbol = 0; symbol < 30; ++symbol)
+    {
+        lengths[symbol] = 5;
+    }
+
+    huffman_build(&distance_table, lengths, 30);
 
     inflate_codes(state, &length_table, &distance_table);
 }
@@ -695,7 +689,43 @@ static bool can_inflate_to(const size_t input_size, const size_t output_size)
     return output_size / ASE_MAX_DEFLATE_RATIO <= input_size;
 }
 
-static bool grow(void **const items, int *const capacity, const int needed,
+/** @brief Memory from the document's core, not cleared. */
+static void *ase_allocate(const plib_aseprite_t *const ase, const size_t size)
+{
+    return ase->core->allocate(size, 0, ASE_OWNER);
+}
+
+static void *ase_allocate_cleared(const plib_aseprite_t *const ase, const size_t size)
+{
+    void *const memory = ase_allocate(ase, size);
+
+    if (memory != NULL)
+    {
+        memset(memory, 0, size);
+    }
+
+    return memory;
+}
+
+/** @brief Moves an array to a larger block.  @return NULL when out of memory; `items` is then untouched. */
+static void *ase_resize(const plib_aseprite_t *const ase, void *const items, const size_t old_size, const size_t new_size)
+{
+    void *const resized = ase_allocate(ase, new_size);
+
+    if (resized != NULL && old_size > 0)
+    {
+        memcpy(resized, items, old_size);
+    }
+
+    if (resized != NULL)
+    {
+        ase->core->release(items);
+    }
+
+    return resized;
+}
+
+static bool grow(const plib_aseprite_t *const ase, void **const items, int *const capacity, const int needed,
                  const size_t item_size)
 {
     if (needed <= *capacity)
@@ -720,7 +750,7 @@ static bool grow(void **const items, int *const capacity, const int needed,
         return false;
     }
 
-    void *const resized = realloc(*items, (size_t)next * item_size);
+    void *const resized = ase_resize(ase, *items, (size_t)*capacity * item_size, (size_t)next * item_size);
 
     if (resized == NULL)
     {
@@ -741,7 +771,7 @@ static bool set_palette_size(plib_aseprite_t *const ase, const int count)
         return true;
     }
 
-    Color *const resized = (Color *)realloc(ase->palette, (size_t)count * sizeof(Color));
+    Color *const resized = (Color *)ase_resize(ase, ase->palette, (size_t)ase->palette_count * sizeof(Color), (size_t)count * sizeof(Color));
 
     if (resized == NULL)
     {
@@ -842,7 +872,7 @@ static void parse_layer(loader_t *const loader, reader_t *const reader)
 {
     plib_aseprite_t *const ase = loader->ase;
 
-    if (!grow((void **)&ase->layers, &loader->layer_capacity, ase->layer_count + 1, sizeof(plib_aseprite_layer_t)))
+    if (!grow(ase, (void **)&ase->layers, &loader->layer_capacity, ase->layer_count + 1, sizeof(plib_aseprite_layer_t)))
     {
         loader->error = "out of memory";
         return;
@@ -925,7 +955,7 @@ static void parse_cel(loader_t *const loader, reader_t *const reader, const size
 
     const int old_capacity = loader->cel_capacity;
 
-    if (!grow((void **)&ase->cels, &loader->cel_capacity, ase->cel_count + 1, sizeof(plib_aseprite_cel_t)))
+    if (!grow(ase, (void **)&ase->cels, &loader->cel_capacity, ase->cel_count + 1, sizeof(plib_aseprite_cel_t)))
     {
         loader->error = "out of memory";
         return;
@@ -933,7 +963,7 @@ static void parse_cel(loader_t *const loader, reader_t *const reader, const size
 
     int info_capacity = old_capacity;
 
-    if (!grow((void **)&loader->cel_info, &info_capacity, loader->cel_capacity, sizeof(cel_load_t)))
+    if (!grow(ase, (void **)&loader->cel_info, &info_capacity, loader->cel_capacity, sizeof(cel_load_t)))
     {
         loader->error = "out of memory";
         return;
@@ -1013,7 +1043,7 @@ static void parse_cel(loader_t *const loader, reader_t *const reader, const size
         return;
     }
 
-    unsigned char *const bytes = (unsigned char *)malloc(byte_count);
+    unsigned char *const bytes = (unsigned char *)ase_allocate(ase, byte_count);
 
     if (bytes == NULL)
     {
@@ -1034,7 +1064,7 @@ static void parse_cel(loader_t *const loader, reader_t *const reader, const size
 
     if (!decoded)
     {
-        free(bytes);
+        ase->core->release(bytes);
 
         loader->error = "corrupt cel image data";
         return;
@@ -1058,7 +1088,7 @@ static void parse_tags(loader_t *const loader, reader_t *const reader)
         return;
     }
 
-    plib_aseprite_tag_t *const tags = (plib_aseprite_tag_t *)realloc(ase->tags, (size_t)(ase->tag_count + count) * sizeof(plib_aseprite_tag_t));
+    plib_aseprite_tag_t *const tags = (plib_aseprite_tag_t *)ase_resize(ase, ase->tags, (size_t)ase->tag_count * sizeof(plib_aseprite_tag_t), (size_t)(ase->tag_count + count) * sizeof(plib_aseprite_tag_t));
 
     if (tags == NULL)
     {
@@ -1124,12 +1154,12 @@ static void parse_slice(loader_t *const loader, reader_t *const reader)
 
     slice.has_center = (flags & 1u) != 0;
     slice.has_pivot = (flags & 2u) != 0;
-    slice.keys = (plib_aseprite_slice_key_t *)calloc((size_t)key_count, sizeof(*slice.keys));
-    plib_aseprite_slice_t *const slices = (plib_aseprite_slice_t *)realloc(ase->slices, (size_t)(ase->slice_count + 1) * sizeof(plib_aseprite_slice_t));
+    slice.keys = (plib_aseprite_slice_key_t *)ase_allocate_cleared(ase, (size_t)key_count * sizeof(*slice.keys));
+    plib_aseprite_slice_t *const slices = (plib_aseprite_slice_t *)ase_resize(ase, ase->slices, (size_t)ase->slice_count * sizeof(plib_aseprite_slice_t), (size_t)(ase->slice_count + 1) * sizeof(plib_aseprite_slice_t));
 
     if (slice.keys == NULL || slices == NULL)
     {
-        free(slice.keys);
+        ase->core->release(slice.keys);
 
         if (slices != NULL)
         {
@@ -1194,7 +1224,7 @@ static void parse_tileset(loader_t *const loader, reader_t *const reader, const 
         read_skip(reader, 8); /* external tileset: not supported, tiles stay empty */
     }
 
-    if (!grow((void **)&ase->tilesets, &loader->tileset_capacity, tileset_id + 1, sizeof(plib_aseprite_tileset_t)))
+    if (!grow(ase, (void **)&ase->tilesets, &loader->tileset_capacity, tileset_id + 1, sizeof(plib_aseprite_tileset_t)))
     {
         loader->error = "out of memory";
         return;
@@ -1207,7 +1237,7 @@ static void parse_tileset(loader_t *const loader, reader_t *const reader, const 
 
     plib_aseprite_tileset_t *const tileset = &ase->tilesets[tileset_id];
 
-    free(tileset->pixels);
+    ase->core->release(tileset->pixels);
     memset(tileset, 0, sizeof(*tileset));
     memcpy(tileset->name, name, sizeof(name));
 
@@ -1242,7 +1272,7 @@ static void parse_tileset(loader_t *const loader, reader_t *const reader, const 
         return;
     }
 
-    tileset->pixels = (unsigned char *)malloc(byte_count);
+    tileset->pixels = (unsigned char *)ase_allocate(ase, byte_count);
 
     if (tileset->pixels == NULL)
     {
@@ -1263,7 +1293,7 @@ static void parse_tileset(loader_t *const loader, reader_t *const reader, const 
 static unsigned char *to_rgba(const plib_aseprite_t *const ase, const unsigned char *const source,
                               const size_t pixel_count, const bool keep_index_opaque)
 {
-    unsigned char *const rgba = (unsigned char *)malloc(pixel_count * 4);
+    unsigned char *const rgba = (unsigned char *)ase_allocate(ase, pixel_count * 4);
 
     if (rgba == NULL)
     {
@@ -1343,7 +1373,7 @@ static unsigned char *tilemap_to_rgba(loader_t *const loader, const plib_aseprit
 
     const int width = (int)full_width;
     const int height = (int)full_height;
-    unsigned char *const rgba = (unsigned char *)calloc((size_t)width * (size_t)height, ASE_RGBA_BYTES);
+    unsigned char *const rgba = (unsigned char *)ase_allocate_cleared(ase, (size_t)width * (size_t)height * ASE_RGBA_BYTES);
 
     if (rgba == NULL)
     {
@@ -1456,7 +1486,7 @@ static void finish_load(loader_t *const loader)
             return;
         }
 
-        free(tileset->pixels);
+        ase->core->release(tileset->pixels);
 
         tileset->pixels = rgba;
     }
@@ -1488,7 +1518,7 @@ static void finish_load(loader_t *const loader)
 
             if (rgba == NULL)
             {
-                free(cel->pixels);
+                ase->core->release(cel->pixels);
 
                 cel->pixels = NULL;
                 continue;
@@ -1506,7 +1536,7 @@ static void finish_load(loader_t *const loader)
             }
         }
 
-        free(cel->pixels);
+        ase->core->release(cel->pixels);
 
         cel->pixels = rgba;
     }
@@ -1557,9 +1587,33 @@ static void finish_load(loader_t *const loader)
     }
 }
 
-bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *const data, const size_t size)
+/** @brief Sorts the loader's messages into result codes. */
+static plib_result_t get_load_result(const char *const error)
+{
+    if (error == NULL)
+    {
+        return PLIB_OK;
+    }
+
+    if (strcmp(error, "out of memory") == 0)
+    {
+        return PLIB_ERROR_OUT_OF_MEMORY;
+    }
+
+    if (strstr(error, "too large") != NULL)
+    {
+        return PLIB_ERROR_CAPACITY;
+    }
+
+    return (strncmp(error, "unsupported", 11) == 0) ? PLIB_ERROR_UNSUPPORTED : PLIB_ERROR_CORRUPT_DATA;
+}
+
+plib_result_t plib_aseprite_load_with_core(plib_aseprite_t *const ase, const plib_core_api_t *const core, const void *const data, const size_t size, const char **const out_error)
 {
     memset(ase, 0, sizeof(*ase));
+
+    ase->core = core;
+
     loader_t loader;
     memset(&loader, 0, sizeof(loader));
 
@@ -1620,7 +1674,7 @@ bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *cons
     {
         loader.bytes_per_pixel = ase->color_depth / 8;
         loader.layer_opacity_valid = (flags & 1u) != 0;
-        ase->frames = (plib_aseprite_frame_t *)calloc((size_t)frame_count, sizeof(plib_aseprite_frame_t));
+        ase->frames = (plib_aseprite_frame_t *)ase_allocate_cleared(ase, (size_t)frame_count * sizeof(plib_aseprite_frame_t));
 
         if (ase->frames == NULL)
         {
@@ -1730,12 +1784,28 @@ bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *cons
         finish_load(&loader);
     }
 
-    free(loader.cel_info);
+    core->release(loader.cel_info);
 
     if (loader.error != NULL)
     {
-        TraceLog(LOG_WARNING, "ASEPRITE: Failed to load: %s", loader.error);
         plib_aseprite_unload(ase);
+    }
+
+    if (out_error != NULL)
+    {
+        *out_error = loader.error;
+    }
+
+    return get_load_result(loader.error);
+}
+
+bool plib_aseprite_load_from_memory(plib_aseprite_t *const ase, const void *const data, const size_t size)
+{
+    const char *error = NULL;
+
+    if (plib_aseprite_load_with_core(ase, plib_core_get_api(), data, size, &error) != PLIB_OK)
+    {
+        TraceLog(LOG_WARNING, "ASEPRITE: Failed to load: %s", error);
         return false;
     }
 
@@ -1772,31 +1842,39 @@ bool plib_aseprite_load(plib_aseprite_t *const ase, const char *const path)
 
 void plib_aseprite_unload(plib_aseprite_t *const ase)
 {
+    /* A zeroed document owns nothing. */
+    if (ase == NULL || ase->core == NULL)
+    {
+        return;
+    }
+
+    const plib_core_api_t *const core = ase->core;
+
     for (int cel_index = 0; cel_index < ase->cel_count; ++cel_index)
     {
         if (!ase->cels[cel_index].linked)
         {
-            free(ase->cels[cel_index].pixels);
+            core->release(ase->cels[cel_index].pixels);
         }
     }
 
     for (int slice_index = 0; slice_index < ase->slice_count; ++slice_index)
     {
-        free(ase->slices[slice_index].keys);
+        core->release(ase->slices[slice_index].keys);
     }
 
     for (int tileset_index = 0; tileset_index < ase->tileset_count; ++tileset_index)
     {
-        free(ase->tilesets[tileset_index].pixels);
+        core->release(ase->tilesets[tileset_index].pixels);
     }
 
-    free(ase->frames);
-    free(ase->layers);
-    free(ase->cels);
-    free(ase->tags);
-    free(ase->slices);
-    free(ase->tilesets);
-    free(ase->palette);
+    core->release(ase->frames);
+    core->release(ase->layers);
+    core->release(ase->cels);
+    core->release(ase->tags);
+    core->release(ase->slices);
+    core->release(ase->tilesets);
+    core->release(ase->palette);
     memset(ase, 0, sizeof(*ase));
 }
 
@@ -2153,7 +2231,7 @@ bool plib_aseprite_sprite_from_doc(plib_aseprite_sprite_t *const sprite, plib_as
     const atlas_layout_t layout = pick_layout(&sprite->doc);
     sprite->columns = layout.columns;
     sprite->rows = layout.rows;
-    sprite->pages = (Texture2D *)calloc((size_t)layout.page_count, sizeof(*sprite->pages));
+    sprite->pages = (Texture2D *)ase_allocate_cleared(&sprite->doc, (size_t)layout.page_count * sizeof(*sprite->pages));
 
     for (int page = 0; sprite->pages != NULL && page < layout.page_count; ++page)
     {
@@ -2206,7 +2284,11 @@ void plib_aseprite_sprite_unload(plib_aseprite_sprite_t *const sprite)
         UnloadTexture(sprite->pages[page]);
     }
 
-    free(sprite->pages);
+    if (sprite->pages != NULL)
+    {
+        sprite->doc.core->release(sprite->pages);
+    }
+
     plib_aseprite_unload(&sprite->doc);
     memset(sprite, 0, sizeof(*sprite));
 }

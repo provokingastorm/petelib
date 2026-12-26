@@ -130,7 +130,7 @@ static const plib_plugin_desc_t desc_needs_new_a = { .abi_version = PLIB_PLUGIN_
 
 static const plib_plugin_desc_t desc_needs_missing = { .abi_version = PLIB_PLUGIN_ABI_VERSION, .name = "d", .version = 1, .requirements = { { "nobody", 1 } } };
 
-static const plib_plugin_desc_t desc_wrong_abi = { .abi_version = PLIB_PLUGIN_ABI_VERSION + 1, .name = "e" };
+static const plib_plugin_desc_t desc_wrong_abi = { .abi_version = 99, .name = "e" };
 
 static const plib_plugin_desc_t desc_loop_x = { .abi_version = PLIB_PLUGIN_ABI_VERSION, .name = "x", .requirements = { { "y", 0 } } };
 
@@ -228,12 +228,83 @@ static void test_missing_library(void)
     CHECK(plib_plugin_poll(&registry, &failures) == 0 && failures == 0);
 }
 
+static int v2_starts = 0;
+static const plib_navigation_api_v2_t *found_navigation = NULL;
+
+static plib_result_t start_v2_user(const plib_plugin_context_v2_t *const context)
+{
+    v2_starts += 1;
+    found_navigation = (const plib_navigation_api_v2_t *)context->find_api(context, PLIB_NAVIGATION_API_NAME, PLIB_NAVIGATION_API_MAJOR, 0);
+
+    return (found_navigation != NULL && context->core != NULL) ? PLIB_OK : PLIB_ERROR_NOT_FOUND;
+}
+
+/** @brief Version 2 plugins compiled into the program, next to a version 1 one. */
+static void test_static_v2(void)
+{
+    static const plib_plugin_requirement_v2_t needs_both[] = {
+        { PLIB_NAVIGATION_API_NAME, PLIB_NAVIGATION_API_MAJOR, 0 },
+        { "a", 2, 0 },
+    };
+    static const plib_plugin_requirement_v2_t needs_newer[] = {
+        { PLIB_NAVIGATION_API_NAME, PLIB_NAVIGATION_API_MAJOR, 99 },
+    };
+    test_host_t host = { 0 };
+    plib_plugin_desc_v2_t user = {
+        .abi_version = PLIB_PLUGIN_ABI_VERSION_2,
+        .struct_size = sizeof(user),
+        .name = "user",
+        .requirements = needs_both,
+        .requirement_count = 2,
+        .start = start_v2_user,
+    };
+
+    plib_plugin_registry_init(&registry, &host, NULL, 0);
+    CHECK(plib_plugin_add_static_v2(&registry, &user) != NULL);
+    CHECK(plib_plugin_add_static_v2(&registry, plib_navigation_get_plugin_desc_v2()) != NULL);
+    CHECK(plib_plugin_add_static(&registry, &desc_a) != NULL);
+    CHECK(plib_plugin_start_all(&registry));
+    CHECK(v2_starts == 1 && found_navigation != NULL && found_navigation->struct_size == plib_navigation_get_api_v2()->struct_size);
+    CHECK(plib_plugin_find_api(&registry, PLIB_NAVIGATION_API_NAME, PLIB_NAVIGATION_API_MAJOR, 0) == found_navigation);
+    CHECK(plib_plugin_find_api(&registry, PLIB_NAVIGATION_API_NAME, PLIB_NAVIGATION_API_MAJOR + 1, 0) == NULL);
+    CHECK(plib_plugin_find_api(&registry, "a", 2, 0) == NULL); /* version 1 has no table */
+    CHECK(!plib_plugin_reload(&registry, "a") && !plib_plugin_reload(&registry, NULL));
+    plib_plugin_stop_all(&registry);
+
+    /* Too new a requirement. */
+    user.requirements = needs_newer;
+    user.requirement_count = 1;
+    plib_plugin_registry_init(&registry, NULL, NULL, 0);
+    CHECK(plib_plugin_add_static_v2(&registry, &user) != NULL);
+    CHECK(plib_plugin_add_static_v2(&registry, plib_navigation_get_plugin_desc_v2()) != NULL);
+    CHECK(!plib_plugin_start_all(&registry) && v2_starts == 1);
+
+    /* Bad descriptors. */
+    plib_plugin_registry_init(&registry, NULL, NULL, 0);
+    CHECK(plib_plugin_add_static_v2(&registry, NULL) == NULL);
+    user.requirements = NULL;
+    CHECK(plib_plugin_add_static_v2(&registry, &user) == NULL);
+    user.requirement_count = 0;
+    user.api_size = 16;
+    CHECK(plib_plugin_add_static_v2(&registry, &user) == NULL);
+    user.api_size = 0;
+    user.struct_size = 8;
+    CHECK(plib_plugin_add_static_v2(&registry, &user) == NULL);
+
+    plib_core_memory_stats_t stats;
+
+    plib_core_get_memory_stats(&stats, NULL);
+    CHECK(stats.blocks == 0);
+}
+
 int main(void)
 {
     test_order_state_and_lookup();
     test_requirement_failures();
     test_failed_load_unwinds();
     test_missing_library();
+
+    test_static_v2();
 
     printf("%d/%d checks passed\n", checks_run - checks_failed, checks_run);
     return (checks_failed == 0) ? 0 : 1;

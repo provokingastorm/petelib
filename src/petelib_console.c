@@ -69,7 +69,74 @@ bool plib_console_register(plib_console_t *console, const char *name,
 
     command->call = call;
     command->user = user;
+    command->owner[0] = '\0';
     return true;
+}
+
+bool plib_console_register_owned(plib_console_t *console, const char *owner, const char *name,
+                                 plib_console_command_fn call, void *user)
+{
+    if (owner == NULL || owner[0] == '\0' || strlen(owner) >= PLIB_CONSOLE_MAX_NAME || name == NULL)
+    {
+        return false;
+    }
+
+    const plib_console_command_t *const existing = find_command(console, name);
+
+    if (existing != NULL && strcmp(existing->owner, owner) != 0)
+    {
+        return false;
+    }
+
+    if (!plib_console_register(console, name, call, user))
+    {
+        return false;
+    }
+
+    memcpy(find_command(console, name)->owner, owner, strlen(owner) + 1);
+    return true;
+}
+
+static void remove_command(plib_console_t *console, int index)
+{
+    console->command_count -= 1;
+
+    memmove(&console->commands[index], &console->commands[index + 1], (size_t)(console->command_count - index) * sizeof(console->commands[0]));
+}
+
+bool plib_console_unregister(plib_console_t *console, const char *name)
+{
+    const plib_console_command_t *const command = (name != NULL) ? find_command(console, name) : NULL;
+
+    if (command == NULL)
+    {
+        return false;
+    }
+
+    remove_command(console, (int)(command - console->commands));
+    return true;
+}
+
+int plib_console_unregister_owner(plib_console_t *console, const char *owner)
+{
+    int removed = 0;
+
+    if (owner == NULL || owner[0] == '\0')
+    {
+        return 0;
+    }
+
+    for (int index = console->command_count - 1; index >= 0; --index)
+    {
+        if (strcmp(console->commands[index].owner, owner) == 0)
+        {
+            remove_command(console, index);
+
+            removed += 1;
+        }
+    }
+
+    return removed;
 }
 
 static bool utf8_continuation(char character)

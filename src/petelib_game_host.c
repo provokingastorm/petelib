@@ -1,223 +1,175 @@
+/**
+ * @file petelib_game_host.c
+ * @brief The program that runs a game plugin and reloads it when it is rebuilt.
+ *
+ * Built by petelib_add_game_host.  It owns the window and the state, so both
+ * outlive the game's code.
+ */
+
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "raylib.h"
-#include "petelib_game_module.h"
-#include "petelib_hot_reload.h"
+#include "petelib_builtin.h"
+#include "petelib_game.h"
+#include "petelib_plugin.h"
 
 #ifndef PLIB_GAME_MODULE_FILE
-#error Define PLIB_GAME_MODULE_FILE to the shared game module filename.
+#error Define PLIB_GAME_MODULE_FILE to the shared game library's file name.
 #endif
 
-#define PLIB_GAME_HOST_PATH_MAX 512
+#define GAME_HOST_NAME "game host"
+#define GAME_HOST_MAX_PATH 512
+#define GAME_HOST_WAIT_SECONDS 0.02
 
-static bool accept_game_api(const void *raw_api, void *user)
+static plib_plugin_registry_t registry;
+static plib_game_config_t current; /**< what the window was last told */
+
+static void host_log(const plib_log_level_t level, const char *const message)
 {
-    (void)user;
-    const plib_game_module_api_t *api = (const plib_game_module_api_t *)raw_api;
-
-    if (api == NULL || api->api_version != PLIB_GAME_MODULE_API_VERSION || api->configure == NULL ||
-        api->init == NULL || api->frame == NULL || api->shutdown == NULL ||
-        api->exit_code == NULL || api->state_size == 0)
-    {
-        TraceLog(LOG_ERROR, "HOT RELOAD: rejected game module API");
-        return false;
-    }
-
-    return true;
+    plib_core_get_api()->log(level, GAME_HOST_NAME, message);
 }
 
-static bool allocate_state(void **state, size_t *capacity, size_t required)
+static plib_result_t open_window(const plib_game_config_t *const config)
 {
-    if (*state != NULL && *capacity == required)
+    if (config == NULL || config->struct_size < sizeof(*config) || (config->is_windowed && (config->width <= 0 || config->height <= 0)))
     {
-        memset(*state, 0, required);
-        return true;
+        host_log(PLIB_LOG_ERROR, "open_window: struct_size, width or height is not set");
+        return PLIB_ERROR_INVALID_ARGUMENT;
     }
 
-    void *replacement = calloc(1, required);
-
-    if (replacement == NULL)
+    if (config->is_windowed)
     {
-        TraceLog(LOG_FATAL, "HOT RELOAD: could not allocate %zu bytes for game state", required);
-        return false;
-    }
+        if (!IsWindowReady())
+        {
+            SetConfigFlags(config->window_flags);
+            InitWindow(config->width, config->height, config->title);
 
-    free(*state);
+            if (!IsWindowReady())
+            {
+                host_log(PLIB_LOG_ERROR, "the window could not be opened");
+                return PLIB_ERROR_PLATFORM;
+            }
+        }
+        else
+        {
+            /* Only what the game changed: the player may have resized the window. */
+            if (config->width != current.width || config->height != current.height)
+            {
+                SetWindowSize(config->width, config->height);
+            }
 
-    *state = replacement;
-    *capacity = required;
-    return true;
-}
+            if (strcmp(config->title, current.title) != 0)
+            {
+                SetWindowTitle(config->title);
+            }
 
-static bool start_game(const plib_game_module_api_t *api, int argc, char **argv, void **state,
-                       size_t *capacity, plib_game_module_config_t *config)
-{
-    if (!allocate_state(state, capacity, api->state_size))
-    {
-        return false;
-    }
+            if (config->window_flags != current.window_flags)
+            {
+                host_log(PLIB_LOG_WARNING, "new window flags are used after a restart");
+            }
+        }
 
-    memset(config, 0, sizeof(*config));
-
-    config->exit_key = KEY_ESCAPE;
-
-    if (!api->configure(argc, argv, *state, config))
-    {
-        TraceLog(LOG_ERROR, "HOT RELOAD: game configuration failed");
-        return false;
-    }
-
-    if (config->windowed)
-    {
-        SetConfigFlags(config->window_flags);
-        InitWindow(config->width, config->height, config->title);
         SetTargetFPS(config->target_fps);
         SetExitKey(config->exit_key);
     }
 
-    if (config->audio_device)
+    if (config->has_audio && !IsAudioDeviceReady())
     {
-        InitAudioDevice();
+        InitAudioDevice(); /* a game can run without sound */
     }
 
-    if (!api->init(*state))
-    {
-        if (config->audio_device && IsAudioDeviceReady())
-        {
-            CloseAudioDevice();
-        }
-
-        if (config->windowed)
-        {
-            CloseWindow();
-        }
-
-        return false;
-    }
-
-    TraceLog(LOG_INFO, "HOT RELOAD: game started");
-    return true;
+    current = *config;
+    return PLIB_OK;
 }
 
-int main(int argc, char **argv)
+static void close_window(void)
 {
-    char module_path[PLIB_GAME_HOST_PATH_MAX];
-    snprintf(module_path, sizeof(module_path), "%s%s", GetApplicationDirectory(), PLIB_GAME_MODULE_FILE);
-    plib_hot_module_t module;
-
-    if (!plib_hot_module_load(&module, module_path, PLIB_GAME_MODULE_ENTRY_SYMBOL))
-    {
-        TraceLog(LOG_FATAL, "HOT RELOAD: %s", plib_hot_module_get_last_error());
-        return 1;
-    }
-
-    plib_hot_module_set_accept(&module, accept_game_api, NULL);
-
-    const plib_game_module_api_t *api = (const plib_game_module_api_t *)module.api;
-
-    if (!accept_game_api(api, NULL))
-    {
-        plib_hot_module_unload(&module);
-        return 1;
-    }
-
-    void *state = NULL;
-    size_t state_capacity = 0;
-    plib_game_module_config_t config;
-    bool running = start_game(api, argc, argv, &state, &state_capacity, &config);
-
-    if (!running)
-    {
-        free(state);
-        plib_hot_module_unload(&module);
-        return 1;
-    }
-
-    bool stopped_for_reload = false;
-    int exit_code = 0;
-
-    while (running)
-    {
-        if (config.windowed && WindowShouldClose())
-        {
-            break;
-        }
-
-        const bool was_stopped = stopped_for_reload;
-        const int load_count = module.load_count;
-
-        if (module.is_change_pending && !stopped_for_reload)
-        {
-            api->shutdown(state);
-
-            stopped_for_reload = true;
-        }
-
-        const bool reloaded = plib_hot_module_poll(&module);
-        const bool rejected = module.load_count != load_count && !reloaded;
-
-        if (reloaded || rejected || (was_stopped && !module.is_change_pending))
-        {
-            api = (const plib_game_module_api_t *)module.api;
-
-            if (!reloaded && rejected)
-            {
-                TraceLog(LOG_WARNING, "HOT RELOAD: build rejected; restarting current game module");
-            }
-
-            if (config.audio_device && IsAudioDeviceReady())
-            {
-                CloseAudioDevice();
-            }
-
-            if (config.windowed)
-            {
-                CloseWindow();
-            }
-
-            running = start_game(api, argc, argv, &state, &state_capacity, &config);
-            stopped_for_reload = !running;
-
-            if (!running)
-            {
-                TraceLog(LOG_FATAL, "HOT RELOAD: game failed to restart");
-                break;
-            }
-        }
-
-        if (!stopped_for_reload && !api->frame(state, config.windowed ? GetFrameTime() : 0.0f))
-        {
-            exit_code = api->exit_code(state);
-
-            api->shutdown(state);
-
-            running = false;
-        }
-        else if (stopped_for_reload && config.windowed)
-        {
-            PollInputEvents();
-            WaitTime(0.02);
-        }
-    }
-
-    if (running)
-    {
-        api->shutdown(state);
-    }
-
-    if (config.audio_device && IsAudioDeviceReady())
+    if (IsAudioDeviceReady())
     {
         CloseAudioDevice();
     }
 
-    if (config.windowed && IsWindowReady())
+    if (IsWindowReady())
     {
         CloseWindow();
     }
+}
 
-    free(state);
-    plib_hot_module_unload(&module);
+/** @brief Runs frames until the game or the player quits.  @return The exit code. */
+static int run_frames(const plib_plugin_t *const game)
+{
+    while (!(IsWindowReady() && WindowShouldClose()))
+    {
+        if (plib_plugin_poll(&registry, NULL) > 0) /* logs its own errors */
+        {
+            host_log(PLIB_LOG_INFO, "running the new build");
+        }
+
+        const plib_game_api_t *const api = (const plib_game_api_t *)plib_plugin_find_api(&registry, PLIB_GAME_PLUGIN_NAME, PLIB_GAME_API_MAJOR, 0);
+
+        if (api == NULL)
+        {
+            /* A build failed and the old one could not go on: wait for a good one. */
+            if (IsWindowReady())
+            {
+                PollInputEvents();
+            }
+
+            WaitTime(GAME_HOST_WAIT_SECONDS);
+            continue;
+        }
+
+        const float delta_seconds = IsWindowReady() ? GetFrameTime() : 0.0f;
+
+        plib_plugin_update_all(&registry, delta_seconds);
+
+        if (!api->frame(game->context.state, delta_seconds))
+        {
+            return (api->get_exit_code != NULL) ? (int)api->get_exit_code(game->context.state) : 0;
+        }
+    }
+
+    return 0;
+}
+
+int main(const int argc, char **const argv)
+{
+    plib_game_host_t host = {
+        .struct_size = sizeof(host),
+        .argument_count = argc,
+        .arguments = argv,
+        .open_window = open_window,
+    };
+    char path[GAME_HOST_MAX_PATH];
+    int exit_code = 1;
+
+    snprintf(path, sizeof(path), "%s%s", GetApplicationDirectory(), PLIB_GAME_MODULE_FILE);
+    memset(&current, 0, sizeof(current));
+    plib_plugin_registry_init(&registry, &host, NULL, 0);
+
+    const plib_plugin_t *const game = plib_builtin_add_all(&registry) ? plib_plugin_add_library(&registry, path, true) : NULL;
+
+    if (game == NULL)
+    {
+        host_log(PLIB_LOG_ERROR, plib_plugin_get_error(&registry));
+    }
+    else if (strcmp(game->name, PLIB_GAME_PLUGIN_NAME) != 0 || game->desc_v2 == NULL || game->desc_v2->api_major != PLIB_GAME_API_MAJOR || game->desc_v2->api_size < sizeof(plib_game_api_t))
+    {
+        host_log(PLIB_LOG_ERROR, "the library is not a game plugin for this version of petelib");
+    }
+    else if (!plib_plugin_start_all(&registry))
+    {
+        host_log(PLIB_LOG_ERROR, plib_plugin_get_error(&registry));
+    }
+    else
+    {
+        exit_code = run_frames(game);
+    }
+
+    /* The game stops while its window is still open. */
+    plib_plugin_stop_all(&registry);
+    close_window();
+    plib_core_shutdown(); /* names whatever was not released */
     return exit_code;
 }

@@ -55,6 +55,46 @@ static plib_core_memory_stats_t stats;
 static published_api_t published[PLIB_CORE_MAX_APIS];
 
 /* ========================================================================== */
+/* Lock                                                                       */
+/* ========================================================================== */
+
+/* Guards the block list and the numbers.  Held for a few instructions, or for
+ * one call of the host's memory hooks. */
+#if defined(_WIN32)
+static volatile LONG memory_lock = 0;
+
+static void lock_memory(void)
+{
+    while (InterlockedExchange(&memory_lock, 1) != 0)
+    {
+        Sleep(0);
+    }
+}
+
+static void unlock_memory(void)
+{
+    InterlockedExchange(&memory_lock, 0);
+}
+#else
+static volatile int memory_lock = 0;
+
+static void lock_memory(void)
+{
+    const struct timespec moment = { 0, 1000 };
+
+    while (__sync_lock_test_and_set(&memory_lock, 1) != 0)
+    {
+        nanosleep(&moment, NULL);
+    }
+}
+
+static void unlock_memory(void)
+{
+    __sync_lock_release(&memory_lock);
+}
+#endif
+
+/* ========================================================================== */
 /* Results                                                                    */
 /* ========================================================================== */
 
@@ -117,15 +157,9 @@ static void core_log(const plib_log_level_t level, const char *const module, con
     fprintf(stderr, "%s: %s: %s\n", is_known ? level_names[level] : "?", safe_module, safe_message);
 }
 
-static void *core_allocate(const size_t size, const size_t alignment, const char *const owner)
+static void *allocate_locked(const size_t size, const size_t alignment, const char *const owner)
 {
     const size_t wanted = (alignment > CORE_DEFAULT_ALIGNMENT) ? alignment : CORE_DEFAULT_ALIGNMENT;
-
-    if ((alignment & (alignment - 1)) != 0)
-    {
-        core_log(PLIB_LOG_ERROR, CORE_MODULE_NAME, "allocation with an alignment that is not a power of two");
-        return NULL;
-    }
 
     /* No object may be larger than half the address space, so the sums below can't wrap. */
     if (wanted > CORE_MAX_SIZE || size > CORE_MAX_SIZE - sizeof(block_t) - wanted)
@@ -176,12 +210,30 @@ static void *core_allocate(const size_t size, const size_t alignment, const char
     return memory;
 }
 
+static void *core_allocate(const size_t size, const size_t alignment, const char *const owner)
+{
+    if ((alignment & (alignment - 1)) != 0)
+    {
+        core_log(PLIB_LOG_ERROR, CORE_MODULE_NAME, "allocation with an alignment that is not a power of two");
+        return NULL;
+    }
+
+    lock_memory();
+
+    void *const memory = allocate_locked(size, alignment, owner);
+
+    unlock_memory();
+    return memory;
+}
+
 static void core_release(void *const memory)
 {
     if (memory == NULL)
     {
         return;
     }
+
+    lock_memory();
 
     block_t *const block = (block_t *)(void *)((unsigned char *)memory - sizeof(block_t));
 
@@ -210,6 +262,8 @@ static void core_release(void *const memory)
     {
         free(block->raw);
     }
+
+    unlock_memory();
 }
 
 static double core_time_seconds(void)
