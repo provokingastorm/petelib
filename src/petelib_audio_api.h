@@ -83,6 +83,7 @@ extern "C"
     typedef struct plib_audio_api_s
     {
         uint32_t struct_size;
+        /** @brief `config` may be NULL for the defaults. */
         plib_result_t (*create)(const plib_core_api_t *core, const plib_audio_config_t *config, plib_audio_t **out_mixer);
         /** @brief Frees the mixer and its sounds. */
         void (*destroy)(plib_audio_t *mixer);

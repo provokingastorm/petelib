@@ -99,8 +99,8 @@ points in the buffer (`PLIB_ERROR_CAPACITY`), a bad call
 ## Moving a plugin from version 1 to 2
 
 Version 1 plugins still work, in the same registry as version 2 ones, and
-nothing has to change now. `tests/safe_reload_plugin.c` is a complete version 2
-example, and `tests/safe_reload_plugin.cpp` is one in C++.
+nothing has to change now. `examples/hello/hello.c` is a small version 2 plugin, and
+`examples/star_catcher` a large one.
 
 | Version 1 | Version 2 |
 |---|---|
@@ -123,7 +123,7 @@ The game host reloads your game when you rebuild it. A game on the older interfa
 (`petelib_game_module.h`) needs no changes, but starts over after every reload,
 because its `init` runs again. The window stays open. To keep playing where you
 were, make the game a version 2 plugin with `petelib_game.h`.
-`tests/game_plugin.c` is a complete example.
+`examples/hello/hello.c` is the smallest example.
 
 | Older interface | New interface |
 |---|---|

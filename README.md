@@ -1,5 +1,16 @@
 # petelib
-A library of game functionality for games built on raylib
+A C99 library for games built on raylib: change a game's code while it runs, saves,
+settings, a sound mixer, background loading, pathfinding, behavior trees, networking
+and crash reports.
+
+| Document | For |
+|---|---|
+| [Manual](docs/manual.md) | Your first game, shipping it, and every module |
+| [Compatibility and support](docs/compatibility.md) | What stays the same, supported systems, support |
+| [Interface rules](docs/interface-rules.md) | Writing plugins; moving from older interfaces |
+| [Changelog](CHANGELOG.md) | What changed |
+| [Security](SECURITY.md) | Reporting a problem |
+| [Third-party notices](THIRD_PARTY_NOTICES.md) | Include them with your game |
 
 ## In-game command console
 
@@ -81,7 +92,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-GitHub runs the same tests on Windows, Linux and macOS for every push to
+The tests are in the repository, not in the package. GitHub runs the same tests on Windows, Linux and macOS for every push to
 `main` and every pull request (`.github/workflows/ci.yml`).
 
 | CMake option | Effect |
@@ -90,6 +101,7 @@ GitHub runs the same tests on Windows, Linux and macOS for every push to
 | `PETELIB_HOT_RELOAD` | Turn it off for a build to ship. See [a game to ship](docs/interface-rules.md#a-game-to-ship). |
 | `PETELIB_WARNINGS_AS_ERRORS` | Fails the build on any warning in petelib. |
 | `PETELIB_SANITIZE` | `address` finds memory errors; GCC and Clang also take `address,undefined`. Use a Release build with Visual Studio. |
+| `PETELIB_TEST_PACKAGE` | Also tests `find_package(petelib)` from a separate project. Takes some minutes. |
 | `PETELIB_MERCIA_DIR` | Folder with the Mercia `.ase` files, for the checks and demo that use them. |
 
 `petelib_test_fuzz <seconds> <seed>` feeds damaged files, packets, saves and settings to

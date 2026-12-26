@@ -61,6 +61,7 @@ extern "C"
     typedef struct plib_jobs_api_s
     {
         uint32_t struct_size;
+        /** @brief `config` may be NULL for the defaults. */
         plib_result_t (*create)(const plib_core_api_t *core, const plib_jobs_config_t *config, plib_jobs_t **out_pool);
         /** @brief Finishes every job, then stops the threads. */
         void (*destroy)(plib_jobs_t *pool);

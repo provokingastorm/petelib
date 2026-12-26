@@ -253,14 +253,17 @@ static void mix(plib_audio_t *const mixer, float *const out_samples, const int32
 /* Mixer and device                                                           */
 /* ========================================================================== */
 
-static plib_result_t create(const plib_core_api_t *const core, const plib_audio_config_t *const config, plib_audio_t **const out_mixer)
+static plib_result_t create(const plib_core_api_t *const core, const plib_audio_config_t *const given_config, plib_audio_t **const out_mixer)
 {
+    static const plib_audio_config_t defaults = { .struct_size = sizeof(defaults) };
+    const plib_audio_config_t *const config = (given_config != NULL) ? given_config : &defaults;
+
     if (out_mixer != NULL)
     {
         *out_mixer = NULL;
     }
 
-    if (core == NULL || out_mixer == NULL || config == NULL || config->struct_size < sizeof(*config) || config->max_voices < 0 || config->max_voices > MAX_VOICES)
+    if (core == NULL || out_mixer == NULL || config->struct_size < sizeof(*config) || config->max_voices < 0 || config->max_voices > MAX_VOICES)
     {
         return plib_internal_bad_call(core, PLIB_AUDIO_API_NAME, "create: a pointer is NULL, or max_voices is out of range");
     }

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.10...4.4)
-project(petelib VERSION 0.1.0 LANGUAGES C)
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/petelib_version.cmake")
+project(petelib VERSION ${PETELIB_VERSION_NUMBERS} LANGUAGES C)
 
 set(PETELIB_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 if (NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -8,9 +9,13 @@ endif()
 
 # petelib: small C99 utility library that sits between raylib and the games.
 #
-# Use it from a game's CMakeLists.txt (after raylib is available):
+# Use it from a game's CMakeLists.txt, in either way:
+#     find_package(petelib 1.0 REQUIRED)
 #     add_subdirectory(../petelib ${CMAKE_BINARY_DIR}/petelib)
-#     target_link_libraries(my_game PRIVATE petelib)
+# then:
+#     petelib_add_game(my_game SOURCES main.c)
+# or, for a program with its own main:
+#     target_link_libraries(my_program PRIVATE petelib)
 #
 # It can also be configured on its own, in which case it locates raylib the
 # same way the games do.
@@ -101,6 +106,7 @@ add_library(petelib STATIC
     src/petelib_synth.h
     src/petelib_synth_api.h
     src/petelib_ui.h
+    src/petelib_version.h
     src/petelib_ui_api.h
 )
 
@@ -141,6 +147,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_version.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui_api.h"
 )
 
@@ -242,7 +249,8 @@ function(petelib_add_game_host host_target module_target)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
     set_target_properties(petelib PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    add_executable(${host_target} "${PETELIB_SOURCE_DIR}/src/petelib_game_host.c")
+    get_target_property(_petelib_folder petelib SOURCE_DIR)
+    add_executable(${host_target} "${_petelib_folder}/src/petelib_game_host.c")
     target_link_libraries(${host_target} PRIVATE petelib ${CMAKE_DL_LIBS})
     target_compile_definitions(${host_target} PRIVATE
         "PLIB_GAME_MODULE_FILE=\"$<TARGET_FILE_NAME:${module_target}>\"")
@@ -262,8 +270,8 @@ endfunction()
 #   in <build>/bin.  Needs shared raylib (BUILD_SHARED_LIBS=ON); with static
 #   raylib the code can't be reloaded, but changed assets still are.  Assets are
 #   used from their source folder.
-# - PETELIB_HOT_RELOAD off: <build>/ship/my_game holds one program and a copy of
-#   its assets, ready to pack.
+# - PETELIB_HOT_RELOAD off: <build>/ship/my_game holds one program, a copy of its
+#   assets and the notices that raylib's licences ask for, ready to pack.
 function(petelib_add_game target)
     cmake_parse_arguments(_game "" "ASSETS" "SOURCES" ${ARGN})
     get_target_property(_raylib_type raylib TYPE)
@@ -274,7 +282,8 @@ function(petelib_add_game target)
         set_target_properties(${target}_game PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
         petelib_add_game_host(${target} ${target}_game)
     else()
-        add_executable(${target} ${_game_SOURCES} "${PETELIB_SOURCE_DIR}/src/petelib_game_host.c")
+        get_target_property(_petelib_folder petelib SOURCE_DIR)
+        add_executable(${target} ${_game_SOURCES} "${_petelib_folder}/src/petelib_game_host.c")
         target_link_libraries(${target} PRIVATE petelib)
         target_compile_definitions(${target} PRIVATE PLIB_PLUGIN_STATIC_ENTRY=plib_game_entry)
         set_target_properties(${target} PROPERTIES
@@ -297,6 +306,12 @@ function(petelib_add_game target)
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:raylib> $<TARGET_FILE_DIR:${target}>)
     endif()
 
+    if (NOT PETELIB_HOT_RELOAD)
+        get_target_property(_petelib_folder petelib SOURCE_DIR)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_petelib_folder}/THIRD_PARTY_NOTICES.md" $<TARGET_FILE_DIR:${target}>)
+    endif()
+
     if (_game_ASSETS)
         get_filename_component(_assets "${_game_ASSETS}" ABSOLUTE)
 
@@ -311,9 +326,25 @@ function(petelib_add_game target)
     endif()
 endfunction()
 
+# --- The package: petelib's source, for find_package(petelib) -------------
+# Source, because a game needs petelib built twice: with hot reload to work on
+# it, and without to ship.
+if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(PETELIB_INSTALL_FOLDER share/petelib CACHE STRING "Where petelib goes, below the install prefix")
+
+    install(FILES CMakeLists.txt README.md CHANGELOG.md LICENSE SECURITY.md THIRD_PARTY_NOTICES.md
+        DESTINATION "${PETELIB_INSTALL_FOLDER}" COMPONENT petelib)
+    install(FILES docs/manual.md docs/interface-rules.md docs/compatibility.md docs/Doxyfile
+        DESTINATION "${PETELIB_INSTALL_FOLDER}/docs" COMPONENT petelib)
+    install(DIRECTORY src cmake examples
+        DESTINATION "${PETELIB_INSTALL_FOLDER}" COMPONENT petelib
+        FILES_MATCHING PATTERN "*.c" PATTERN "*.h" PATTERN "*.cmake" PATTERN "CMakeLists.txt" PATTERN "*.aseprite"
+        PATTERN "build*" EXCLUDE)
+endif()
+
 # --- Tests (on when petelib is configured on its own; off by default when a
 # game includes it) ---------------------------------------------------------
-if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/check.h")
     set(_petelib_tests_default ON)
 else()
     set(_petelib_tests_default OFF)
@@ -505,6 +536,38 @@ if (PETELIB_BUILD_TESTS)
     target_compile_definitions(petelib_aseprite_mercia_demo PRIVATE
         "PLIB_MERCIA_DIR=\"${PETELIB_MERCIA_DIR}\"")
     petelib_set_test_flags(petelib_aseprite_mercia_demo)
+
+    # What version 1.x promised, and what the manual shows (tools/).
+    if (NOT CMAKE_VERSION VERSION_LESS 3.12)
+        find_package(Python3 COMPONENTS Interpreter QUIET)
+    endif()
+
+    if (Python3_Interpreter_FOUND)
+        add_test(NAME petelib_interface COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_interface.py")
+        add_test(NAME petelib_interface_tool COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_check_interface.py")
+        add_test(NAME petelib_docs COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_docs.py")
+    endif()
+
+    # The programs in the manual.
+    petelib_add_test(manual)
+
+    # Installs petelib and builds a game with the installed copy.  Builds raylib twice more.
+    option(PETELIB_TEST_PACKAGE "Test find_package(petelib) as well; takes some minutes" OFF)
+
+    if (PETELIB_TEST_PACKAGE)
+        set(_petelib_compiler "")
+
+        if (NOT MSVC)
+            set(_petelib_compiler "${CMAKE_C_COMPILER}")
+        endif()
+
+        add_test(NAME petelib_package COMMAND "${CMAKE_COMMAND}"
+            "-DPETELIB_BUILD=${CMAKE_CURRENT_BINARY_DIR}" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/package_test"
+            "-DFOLDER=${PETELIB_INSTALL_FOLDER}" "-DRAYLIB_SOURCE=${raylib_SOURCE_DIR}" "-DGENERATOR=${CMAKE_GENERATOR}"
+            "-DPLATFORM=${CMAKE_GENERATOR_PLATFORM}" "-DCOMPILER=${_petelib_compiler}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run.cmake")
+        set_tests_properties(petelib_package PROPERTIES TIMEOUT 1200)
+    endif()
 
     # A small complete game.  It plays itself, without a window, as a test.
     add_subdirectory(examples/star_catcher)

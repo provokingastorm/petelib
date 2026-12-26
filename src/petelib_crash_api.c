@@ -24,6 +24,7 @@
 #include "petelib_crash_api.h"
 #include "petelib_internal.h"
 #include "petelib_os.h"
+#include "petelib_version.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -128,6 +129,7 @@ static void begin_report(const char *const reason)
 
     add_field("Application", crash.application);
     add_field("Version", crash.version);
+    add_field("petelib", PLIB_VERSION_TEXT);
     add("Time: ");
     add_number(now);
     add(" (seconds since 1970, UTC)\n");

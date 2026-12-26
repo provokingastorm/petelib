@@ -124,14 +124,17 @@ static void destroy(plib_jobs_t *const pool)
     pool->core->release(pool);
 }
 
-static plib_result_t create(const plib_core_api_t *const core, const plib_jobs_config_t *const config, plib_jobs_t **const out_pool)
+static plib_result_t create(const plib_core_api_t *const core, const plib_jobs_config_t *const given_config, plib_jobs_t **const out_pool)
 {
+    static const plib_jobs_config_t defaults = { .struct_size = sizeof(defaults) };
+    const plib_jobs_config_t *const config = (given_config != NULL) ? given_config : &defaults;
+
     if (out_pool != NULL)
     {
         *out_pool = NULL;
     }
 
-    if (core == NULL || out_pool == NULL || config == NULL || config->struct_size < sizeof(*config) || config->worker_count < PLIB_JOBS_NO_WORKERS || config->worker_count > PLIB_JOBS_MAX_WORKERS || config->capacity < 0 || config->capacity > MAX_CAPACITY)
+    if (core == NULL || out_pool == NULL || config->struct_size < sizeof(*config) || config->worker_count < PLIB_JOBS_NO_WORKERS || config->worker_count > PLIB_JOBS_MAX_WORKERS || config->capacity < 0 || config->capacity > MAX_CAPACITY)
     {
         return plib_internal_bad_call(core, PLIB_JOBS_API_NAME, "create: a pointer is NULL, or a setting is out of range");
     }

@@ -1,0 +1,16 @@
+# Run from petelib's folder: doxygen docs/Doxyfile
+PROJECT_NAME           = petelib
+OUTPUT_DIRECTORY       = build/reference
+INPUT                  = src docs/manual.md docs/interface-rules.md docs/compatibility.md README.md SECURITY.md CHANGELOG.md THIRD_PARTY_NOTICES.md LICENSE
+FILE_PATTERNS          = *.h
+EXCLUDE                = src/petelib_internal.h src/petelib_os.h
+USE_MDFILE_AS_MAINPAGE = docs/manual.md
+MARKDOWN_ID_STYLE      = GITHUB
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_ALL            = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = PETELIB_DOXYGEN
+STRIP_FROM_PATH        = .
+GENERATE_LATEX         = NO
+QUIET                  = YES

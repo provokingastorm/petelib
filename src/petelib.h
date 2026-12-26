@@ -9,6 +9,7 @@
  * Include this header to get every module, or include a single module header
  * directly:
  *
+ * - petelib_version.h: the version
  * - petelib_core.h: result codes, memory, log, clock and random streams
  * - petelib_synth.h: procedural audio synthesis
  * - petelib_math.h: Vector2 helpers, random floats and chance rolls
@@ -39,6 +40,7 @@
 
 #include <stdio.h>
 
+#include "petelib_version.h"
 #include "petelib_core.h"
 #include "petelib_synth.h"
 #include "petelib_math.h"

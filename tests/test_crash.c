@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "petelib_crash_api.h"
+#include "petelib_version.h"
 #include "petelib_os.h"
 #include "raylib.h"
 
@@ -117,6 +118,7 @@ static void test_crash(const char *const program, const char *const how, const c
         CHECK(strstr(text, reason) != NULL);
         CHECK(strstr(text, "Note: level 3, boss fight\n") != NULL && strstr(text, "INFO: test: about to crash") != NULL);
 #if defined(_WIN32) || defined(__GLIBC__) || defined(__APPLE__)
+        CHECK(strstr(text, "petelib: " PLIB_VERSION_TEXT "\n") != NULL);
         CHECK(strstr(text, "petelib_test_crash") != NULL); /* the stack names the program */
 #endif
         UnloadFileText(text);
