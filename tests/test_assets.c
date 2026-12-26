@@ -26,7 +26,7 @@ static size_t get_blocks(void)
     return stats.blocks;
 }
 
-#define FOLDER "petelib_test_assets"
+#define FOLDER "petelib_assets_files" /* not the name of this program */
 #define GIVE_UP_SECONDS 10.0
 
 static const plib_assets_api_t *assets_api = NULL;

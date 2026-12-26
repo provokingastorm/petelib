@@ -29,7 +29,7 @@ static size_t get_blocks(void)
     return stats.blocks;
 }
 
-#define FOLDER "petelib_test_crash"
+#define FOLDER "petelib_crash_files" /* not the name of this program */
 
 /* The address sanitizer on Windows looks at bad memory accesses first and ends the program. */
 #if defined(_MSC_VER) && defined(__SANITIZE_ADDRESS__)

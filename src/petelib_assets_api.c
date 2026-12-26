@@ -44,9 +44,9 @@ typedef struct asset_s
     plib_job_t job;
     content_t loaded;
     plib_result_t loaded_result;
-    int64_t loaded_time; /**< the file's, from before it was read */
+    plib_os_stamp_t loaded_stamp; /**< the file's, from before it was read */
 
-    int64_t seen_time; /**< at the last look */
+    plib_os_stamp_t seen_stamp; /**< at the last look */
     double next_look;
 } asset_t;
 
@@ -82,7 +82,7 @@ static void load_asset(void *const user)
     void *file = NULL;
     size_t size = 0;
 
-    asset->loaded_time = plib_os_get_write_time(asset->path);
+    asset->loaded_stamp = plib_os_get_stamp(asset->path);
     asset->loaded_result = plib_os_read_file(assets->core, PLIB_ASSETS_API_NAME, asset->path, MAX_FILE_SIZE, &file, &size);
 
     if (asset->loaded_result != PLIB_OK)
@@ -163,10 +163,10 @@ static void finish_job(asset_t *const asset)
 
     if (asset->loaded_result == PLIB_ERROR_PLATFORM)
     {
-        asset->loaded_time = PLIB_OS_NO_TIME; /* maybe locked while it is being saved: look again */
+        asset->loaded_stamp.write_time = PLIB_OS_NO_TIME; /* maybe locked while it is being saved: look again */
     }
 
-    asset->seen_time = asset->loaded_time;
+    asset->seen_stamp = asset->loaded_stamp;
 
     if (asset->loaded_result == PLIB_OK)
     {
@@ -200,12 +200,12 @@ static bool is_file_changed(asset_t *const asset, const double now)
         return false;
     }
 
-    const int64_t write_time = plib_os_get_write_time(asset->path);
-    const bool is_settled = write_time == asset->seen_time;
+    const plib_os_stamp_t stamp = plib_os_get_stamp(asset->path);
+    const bool is_settled = plib_os_is_same_stamp(stamp, asset->seen_stamp);
 
     asset->next_look = now + WATCH_SECONDS;
-    asset->seen_time = write_time;
-    return is_settled && write_time != PLIB_OS_NO_TIME && write_time != asset->loaded_time;
+    asset->seen_stamp = stamp;
+    return is_settled && stamp.write_time != PLIB_OS_NO_TIME && !plib_os_is_same_stamp(stamp, asset->loaded_stamp);
 }
 
 /* ========================================================================== */

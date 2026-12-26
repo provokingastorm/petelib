@@ -40,6 +40,23 @@ extern "C"
         void *user;
     } plib_os_thread_t;
 
+    /**
+     * @brief When a file last changed, and its size.
+     *
+     * Windows may give two writes within some 15 ms the same time.  The size tells most of those
+     * apart.
+     */
+    typedef struct plib_os_stamp_s
+    {
+        int64_t write_time; /**< in the system's own units, or #PLIB_OS_NO_TIME */
+        int64_t size;
+    } plib_os_stamp_t;
+
+    static inline bool plib_os_is_same_stamp(const plib_os_stamp_t left, const plib_os_stamp_t right)
+    {
+        return left.write_time == right.write_time && left.size == right.size;
+    }
+
     void plib_os_mutex_init(plib_os_mutex_t *mutex);
     void plib_os_mutex_destroy(plib_os_mutex_t *mutex);
     void plib_os_mutex_lock(plib_os_mutex_t *mutex);
@@ -67,9 +84,9 @@ extern "C"
     /** @brief Moves a file over another one, in one step. */
     bool plib_os_replace_file(const char *from, const char *to);
     bool plib_os_remove_file(const char *path);
-    /** @brief When the file last changed, in the system's own units, or #PLIB_OS_NO_TIME. */
-    int64_t plib_os_get_write_time(const char *path);
-    /** @brief Creates a folder and the ones above it.  Fine if it exists. */
+    /** @brief Reads what tells one version of a file from the next, for plib_os_is_same_stamp. */
+    plib_os_stamp_t plib_os_get_stamp(const char *path);
+    /** @brief Creates a folder and the ones above it.  Fine if it exists; false if a file is in the way. */
     bool plib_os_make_folder(const char *path);
     /** @brief The folder where this system keeps the user's application data. */
     bool plib_os_get_data_folder(char *out_path, size_t capacity);
