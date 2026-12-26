@@ -26,6 +26,7 @@ struct plib_behavior_profile_s
 struct plib_behavior_agent_s
 {
     const plib_core_api_t *core;
+    const plib_behavior_graph_t *graph;
     plib_behavior_actor_t actor;
 };
 
@@ -308,6 +309,7 @@ static plib_result_t actor_create(const plib_core_api_t *const core, const plib_
     }
 
     agent->core = core;
+    agent->graph = graph;
     plib_behavior_actor_init(&agent->actor, &graph->tree, (profile != NULL) ? &profile->style : NULL, context);
 
     *out_actor = agent;
@@ -377,6 +379,84 @@ static int32_t actor_get_active_path(const plib_behavior_agent_t *const agent, i
     return (agent != NULL && out_nodes != NULL && capacity > 0) ? plib_behavior_actor_get_active_path(&agent->actor, out_nodes, capacity) : 0;
 }
 
+/* ========================================================================== */
+/* For tools                                                                  */
+/* ========================================================================== */
+
+static int32_t tree_get_node_count(const plib_behavior_graph_t *const graph)
+{
+    return (graph != NULL) ? graph->tree.node_count : 0;
+}
+
+static int32_t tree_get_root(const plib_behavior_graph_t *const graph)
+{
+    return (graph != NULL) ? graph->tree.root : PLIB_BEHAVIOR_INVALID_NODE;
+}
+
+static plib_result_t tree_get_node(const plib_behavior_graph_t *const graph, const int32_t node, plib_behavior_node_info_t *const out_info)
+{
+    if (!is_node(graph, node) || out_info == NULL || out_info->struct_size < sizeof(*out_info))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    const plib_behavior_node_t *const source = &graph->tree.nodes[node];
+
+    out_info->name = tree_get_node_name(graph, node);
+    out_info->type = source->type;
+    out_info->target = (source->type == PLIB_BEHAVIOR_NODE_IMPULSE) ? source->impulse_target : PLIB_BEHAVIOR_INVALID_NODE;
+    out_info->child_count = source->child_count;
+
+    for (int32_t index = 0; index < PLIB_BEHAVIOR_MAX_CHILDREN; ++index)
+    {
+        out_info->children[index] = (index < source->child_count) ? source->children[index] : PLIB_BEHAVIOR_INVALID_NODE;
+    }
+
+    return PLIB_OK;
+}
+
+static const plib_behavior_graph_t *actor_get_tree(const plib_behavior_agent_t *const agent)
+{
+    return (agent != NULL) ? agent->graph : NULL;
+}
+
+static bool has_wanted_stimulus(const plib_behavior_actor_t *const actor, const unsigned int mask)
+{
+    for (int stimulus = 0; stimulus < PLIB_BEHAVIOR_MAX_STIMULI; ++stimulus)
+    {
+        if ((mask & (1u << stimulus)) != 0u && plib_behavior_actor_has_stimulus(actor, stimulus))
+        {
+            return true;
+        }
+    }
+
+    return mask == 0u;
+}
+
+static plib_result_t actor_get_node_view(const plib_behavior_agent_t *const agent, const int32_t node, plib_behavior_node_view_t *const out_view)
+{
+    if (agent == NULL || !is_node(agent->graph, node) || out_view == NULL || out_view->struct_size < sizeof(*out_view))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    const plib_behavior_actor_t *const actor = &agent->actor;
+    const plib_behavior_node_state_t *const state = &actor->node_states[node];
+    const plib_behavior_node_config_t *const config = &agent->graph->tree.nodes[node].config;
+    const bool is_resting = state->has_run && !state->is_active;
+    const float since_run = is_resting ? (float)(actor->time_seconds - state->last_exit_time_seconds) : 0.0f;
+
+    out_view->is_active = state->is_active;
+    out_view->has_run = state->has_run;
+    out_view->is_enabled = plib_behavior_style_is_enabled(actor->style, node);
+    out_view->has_tags = config->tag_mask == 0u || (config->tag_mask & actor->active_tags) != 0u;
+    out_view->has_stimulus = has_wanted_stimulus(actor, config->stimulus_mask);
+    out_view->run_seconds = state->is_active ? state->run_time_seconds : 0.0f;
+    out_view->seconds_since_run = since_run;
+    out_view->cooldown_seconds_left = (is_resting && since_run < config->cooldown_seconds) ? config->cooldown_seconds - since_run : 0.0f;
+    return PLIB_OK;
+}
+
 static const plib_behavior_api_t behavior_api = {
     .struct_size = sizeof(plib_behavior_api_t),
     .tree_create = tree_create,
@@ -401,6 +481,11 @@ static const plib_behavior_api_t behavior_api = {
     .actor_has_stimulus = actor_has_stimulus,
     .actor_is_node_active = actor_is_node_active,
     .actor_get_active_path = actor_get_active_path,
+    .tree_get_node_count = tree_get_node_count,
+    .tree_get_root = tree_get_root,
+    .tree_get_node = tree_get_node,
+    .actor_get_tree = actor_get_tree,
+    .actor_get_node_view = actor_get_node_view,
 };
 
 PLIB_INTERNAL_DEFINE_PLUGIN(behavior, BEHAVIOR, behavior_api, NULL, 0)

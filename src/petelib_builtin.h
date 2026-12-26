@@ -21,6 +21,8 @@
  * | plib.audio | petelib_audio_api.h |
  * | plib.assets | petelib_assets_api.h |
  * | plib.crash | petelib_crash_api.h |
+ * | plib.messages | petelib_messages_api.h |
+ * | plib.profiler | petelib_profiler_api.h |
  * | plib.devtools | petelib_devtools_api.h |
  */
 

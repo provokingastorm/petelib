@@ -29,16 +29,17 @@ extern "C"
 
 #define PLIB_ASEPRITE_API_NAME "plib.aseprite"
 #define PLIB_ASEPRITE_API_MAJOR 1
-#define PLIB_ASEPRITE_API_MINOR 0
+#define PLIB_ASEPRITE_API_MINOR 1
 #define PLIB_ANIMATION_API_NAME "plib.animation"
 #define PLIB_ANIMATION_API_MAJOR 1
 #define PLIB_ANIMATION_API_MINOR 0
 #define PLIB_SPRITE_API_NAME "plib.sprite"
 #define PLIB_SPRITE_API_MAJOR 1
-#define PLIB_SPRITE_API_MINOR 0
+#define PLIB_SPRITE_API_MINOR 1
 
 #define PLIB_ASEPRITE_NAME_MAX 64
 #define PLIB_ASEPRITE_NO_TAG (-1) /**< no tag: the whole file */
+#define PLIB_ASEPRITE_PANEL_PARTS 9
 
     typedef enum plib_aseprite_direction_e
     {
@@ -115,6 +116,35 @@ extern "C"
         plib_vec2_t pivot; /**< relative to `bounds` */
     } plib_aseprite_slice_info_t;
 
+    /**
+     * @brief A slice drawn at any size, for buttons and windows.
+     *
+     * In Aseprite, turn on "9-slices" in the slice's properties.  Its corners then keep their
+     * size, and the edges and the middle stretch.
+     */
+    typedef struct plib_aseprite_panel_s
+    {
+        uint32_t struct_size; /**< sizeof(plib_aseprite_panel_t) */
+        int32_t slice;
+        int32_t frame;
+        plib_aseprite_rect_t area; /**< where to draw; whole pixels look best */
+        float scale;               /**< of the corners and edges; 0 means 1 */
+    } plib_aseprite_panel_t;
+
+    typedef struct plib_aseprite_panel_part_s
+    {
+        plib_aseprite_rect_t source; /**< in canvas pixels */
+        plib_aseprite_rect_t target; /**< inside the panel's area */
+    } plib_aseprite_panel_part_t;
+
+    typedef struct plib_aseprite_panel_layout_s
+    {
+        uint32_t struct_size; /**< set it before the call */
+        int32_t part_count;   /**< parts without a size are left out */
+        plib_aseprite_panel_part_t parts[PLIB_ASEPRITE_PANEL_PARTS];
+        plib_aseprite_rect_t content; /**< the area inside the edges, for text and so on */
+    } plib_aseprite_panel_layout_t;
+
     typedef struct plib_aseprite_api_s
     {
         uint32_t struct_size;
@@ -131,6 +161,14 @@ extern "C"
         int32_t (*get_frame_duration_ms)(const plib_aseprite_document_t *document, int32_t frame); /**< 0 when missing */
         /** @brief Draws a frame into width * height * 4 RGBA bytes. */
         plib_result_t (*render_frame)(const plib_aseprite_document_t *document, int32_t frame, unsigned char *out_rgba, size_t capacity);
+        /**
+         * @brief Works out the parts of a panel.  Since 1.1.
+         *
+         * An area smaller than the corners makes them smaller.  A slice without 9-slices is
+         * stretched as a whole.
+         * @return PLIB_ERROR_NOT_FOUND when the slice isn't there in that frame.
+         */
+        plib_result_t (*layout_panel)(const plib_aseprite_document_t *document, const plib_aseprite_panel_t *panel, plib_aseprite_panel_layout_t *out_layout);
     } plib_aseprite_api_t;
 
     typedef struct plib_animation_api_s
@@ -171,6 +209,8 @@ extern "C"
         void (*sprite_destroy)(plib_sprite_t *sprite);
         const plib_aseprite_document_t *(*get_document)(const plib_sprite_t *sprite);
         plib_result_t (*draw)(const plib_sprite_t *sprite, const plib_sprite_draw_t *draw);
+        /** @brief Draws a slice at any size.  See layout_panel in "plib.aseprite".  Since 1.1. */
+        plib_result_t (*draw_panel)(const plib_sprite_t *sprite, const plib_aseprite_panel_t *panel, plib_color_t tint);
     } plib_sprite_api_t;
 
     /** @brief The table, for programs that don't use the plugin registry.  Never NULL. */

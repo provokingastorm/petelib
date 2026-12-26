@@ -696,6 +696,14 @@ static void draw(const game_t *const game)
     }
 
     EndMode2D();
+
+    if (game->is_profile_shown && game->devtools != NULL)
+    {
+        const plib_devtools_panel_t panel = { .struct_size = sizeof(panel), .x = 10, .y = 10 };
+
+        game->devtools->draw_profile(game->profiler, &panel);
+    }
+
     game->console_api->draw(game->console);
     EndDrawing();
 }
@@ -709,6 +717,7 @@ static bool frame(void *const state, const float delta_seconds)
     game_t *const game = (game_t *)state;
     const float step = game->has_window ? fminf(delta_seconds, LONGEST_STEP) : 1.0f / 60.0f;
 
+    game->profiler_api->begin(game->profiler, "update");
     game->assets_api->update(game->assets, ASSET_SECONDS);
 
     if (!game->has_window)
@@ -724,6 +733,8 @@ static bool frame(void *const state, const float delta_seconds)
     else
     {
         game->input->pad_poll(game->pad);
+
+        game->is_profile_shown = game->is_profile_shown != IsKeyPressed(KEY_F3);
     }
 
     const plib_aseprite_document_t *const document = game->assets_api->get_document(game->assets, game->sprites);
@@ -754,9 +765,13 @@ static bool frame(void *const state, const float delta_seconds)
         apply_settings(game);
     }
 
+    game->profiler_api->end(game->profiler);
+
     if (game->has_window)
     {
+        game->profiler_api->begin(game->profiler, "draw"); /* also waits for the screen */
         draw(game);
+        game->profiler_api->end(game->profiler);
     }
 
     return !game->wants_quit;
@@ -793,6 +808,9 @@ static bool find_modules(game_t *const game, const plib_plugin_context_v2_t *con
     game->sprite_api = (const plib_sprite_api_t *)find(context, PLIB_SPRITE_API_NAME, &is_complete);
     game->synth = (const plib_synth_api_t *)find(context, PLIB_SYNTH_API_NAME, &is_complete);
     game->ui = (const plib_ui_api_t *)find(context, PLIB_UI_API_NAME, &is_complete);
+    game->profiler_api = (const plib_profiler_api_t *)find(context, PLIB_PROFILER_API_NAME, &is_complete);
+    game->devtools = (const plib_devtools_api_t *)context->find_api(context, PLIB_DEVTOOLS_API_NAME, 1, 1);
+    game->profiler = ((const plib_game_host_t *)context->host)->profiler;
     return is_complete;
 }
 
@@ -949,7 +967,7 @@ static const plib_plugin_desc_v2_t descriptor = {
     .api_major = PLIB_GAME_API_MAJOR,
     .api_minor = PLIB_GAME_API_MINOR,
     .state_size = sizeof(game_t),
-    .state_version = 1, /* raise it when game_t changes */
+    .state_version = 2, /* raise it when game_t changes */
     .start = start,
     .stop = stop,
     .suspend = suspend,

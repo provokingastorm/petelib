@@ -3,6 +3,7 @@
  * @brief Aseprite files, animations and sprites as plugins (see petelib_aseprite_api.h).
  */
 
+#include <float.h>
 #include <stdio.h>
 
 #include "petelib_aseprite.h"
@@ -211,6 +212,125 @@ static plib_result_t render_frame(const plib_aseprite_document_t *const document
     return PLIB_OK;
 }
 
+/** @brief One axis of a panel: before, in and after the middle. */
+typedef struct panel_axis_s
+{
+    float source[3];
+    float source_size[3];
+    float target[3];
+    float target_size[3];
+} panel_axis_t;
+
+static float clamp_to(const float value, const float low, const float high)
+{
+    return (value < low) ? low : (value > high) ? high : value;
+}
+
+/** @brief Cuts off what lies outside the picture, on both sides alike. */
+static void clip_segment(panel_axis_t *const axis, const int segment, const float canvas_size)
+{
+    const float size = axis->source_size[segment];
+    const float start = clamp_to(axis->source[segment], 0.0f, canvas_size);
+    const float stop = clamp_to(axis->source[segment] + size, 0.0f, canvas_size);
+
+    if (size > 0.0f && stop - start < size)
+    {
+        const float stretch = axis->target_size[segment] / size;
+
+        axis->target[segment] += (start - axis->source[segment]) * stretch;
+        axis->target_size[segment] = (stop - start) * stretch;
+        axis->source[segment] = start;
+        axis->source_size[segment] = stop - start;
+    }
+}
+
+static panel_axis_t split_axis(const float slice_start, const float slice_size, const float given_center, const float given_center_size, const float scale, const float target, const float target_size)
+{
+    const float center = clamp_to(given_center, 0.0f, slice_size);
+    const float center_size = clamp_to(given_center_size, 0.0f, slice_size - center);
+    const float after = slice_size - center - center_size;
+    const float edges = (center + after) * scale;
+    const float edge_scale = (edges > target_size) ? scale * target_size / edges : scale;
+    panel_axis_t axis;
+
+    axis.source[0] = slice_start;
+    axis.source_size[0] = center;
+    axis.source[1] = slice_start + center;
+    axis.source_size[1] = center_size;
+    axis.source[2] = slice_start + center + center_size;
+    axis.source_size[2] = after;
+
+    axis.target_size[0] = center * edge_scale;
+    axis.target_size[2] = after * edge_scale;
+    axis.target_size[1] = clamp_to(target_size - axis.target_size[0] - axis.target_size[2], 0.0f, target_size);
+    axis.target[0] = target;
+    axis.target[1] = target + axis.target_size[0];
+    axis.target[2] = target + target_size - axis.target_size[2];
+    return axis;
+}
+
+static bool is_size(const float value)
+{
+    return value >= 0.0f && value <= FLT_MAX; /* false for NaN too */
+}
+
+static plib_result_t layout_panel(const plib_aseprite_document_t *const document, const plib_aseprite_panel_t *const panel, plib_aseprite_panel_layout_t *const out_layout)
+{
+    plib_aseprite_slice_info_t slice = { .struct_size = sizeof(slice) };
+
+    if (out_layout == NULL || out_layout->struct_size < sizeof(*out_layout))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    out_layout->part_count = 0;
+    out_layout->content = (plib_aseprite_rect_t){ 0.0f, 0.0f, 0.0f, 0.0f };
+
+    if (document == NULL || panel == NULL || panel->struct_size < sizeof(*panel) || !is_size(panel->area.width) || !is_size(panel->area.height) || !is_size(panel->scale))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    const plib_result_t result = get_slice(document, panel->slice, panel->frame, &slice);
+
+    if (result != PLIB_OK)
+    {
+        return result;
+    }
+
+    const plib_aseprite_rect_t whole = { 0.0f, 0.0f, slice.bounds.width, slice.bounds.height };
+    const plib_aseprite_rect_t center = slice.has_center ? slice.center : whole;
+    const float scale = (panel->scale > 0.0f) ? panel->scale : 1.0f;
+    panel_axis_t across = split_axis(slice.bounds.x, slice.bounds.width, center.x, center.width, scale, panel->area.x, panel->area.width);
+    panel_axis_t down = split_axis(slice.bounds.y, slice.bounds.height, center.y, center.height, scale, panel->area.y, panel->area.height);
+
+    out_layout->content = (plib_aseprite_rect_t){ across.target[1], down.target[1], across.target_size[1], down.target_size[1] };
+
+    for (int segment = 0; segment < 3; ++segment)
+    {
+        clip_segment(&across, segment, (float)document->ase.width);
+        clip_segment(&down, segment, (float)document->ase.height);
+    }
+
+    for (int index = 0; index < PLIB_ASEPRITE_PANEL_PARTS; ++index)
+    {
+        const int column = index % 3;
+        const int row = index / 3;
+        const plib_aseprite_panel_part_t part = {
+            .source = { across.source[column], down.source[row], across.source_size[column], down.source_size[row] },
+            .target = { across.target[column], down.target[row], across.target_size[column], down.target_size[row] },
+        };
+
+        if (part.source.width > 0.0f && part.source.height > 0.0f && part.target.width > 0.0f && part.target.height > 0.0f)
+        {
+            out_layout->parts[out_layout->part_count] = part;
+            out_layout->part_count += 1;
+        }
+    }
+
+    return PLIB_OK;
+}
+
 static const plib_aseprite_api_t aseprite_api = {
     .struct_size = sizeof(plib_aseprite_api_t),
     .load_file = load_file,
@@ -224,6 +344,7 @@ static const plib_aseprite_api_t aseprite_api = {
     .get_slice = get_slice,
     .get_frame_duration_ms = get_frame_duration_ms,
     .render_frame = render_frame,
+    .layout_panel = layout_panel,
 };
 
 /* ========================================================================== */
@@ -364,12 +485,39 @@ static plib_result_t draw_sprite(const plib_sprite_t *const sprite, const plib_s
     return PLIB_OK;
 }
 
+static plib_result_t draw_panel(const plib_sprite_t *const sprite, const plib_aseprite_panel_t *const panel, const plib_color_t tint)
+{
+    plib_aseprite_panel_layout_t layout = { .struct_size = sizeof(layout) };
+
+    if (sprite == NULL || panel == NULL || !is_frame(sprite->document, panel->frame))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    const plib_result_t result = layout_panel(sprite->document, panel, &layout);
+    const Texture2D texture = plib_aseprite_sprite_frame_texture(&sprite->sprite, panel->frame);
+    const Rectangle frame = plib_aseprite_sprite_frame_rect(&sprite->sprite, panel->frame);
+
+    for (int32_t index = 0; index < layout.part_count; ++index)
+    {
+        const plib_aseprite_rect_t *const from = &layout.parts[index].source;
+        const plib_aseprite_rect_t *const to = &layout.parts[index].target;
+        const Rectangle source = { frame.x + from->x, frame.y + from->y, from->width, from->height };
+        const Rectangle target = { to->x, to->y, to->width, to->height };
+
+        DrawTexturePro(texture, source, target, (Vector2){ 0.0f, 0.0f }, 0.0f, (Color){ tint.r, tint.g, tint.b, tint.a });
+    }
+
+    return result;
+}
+
 static const plib_sprite_api_t sprite_api = {
     .struct_size = sizeof(plib_sprite_api_t),
     .sprite_create = sprite_create,
     .sprite_destroy = sprite_destroy,
     .get_document = get_document,
     .draw = draw_sprite,
+    .draw_panel = draw_panel,
 };
 
 static const plib_plugin_requirement_v2_t needs_documents[] = {

@@ -32,7 +32,7 @@ extern "C"
 
 #define PLIB_BEHAVIOR_API_NAME "plib.behavior"
 #define PLIB_BEHAVIOR_API_MAJOR 1
-#define PLIB_BEHAVIOR_API_MINOR 0
+#define PLIB_BEHAVIOR_API_MINOR 1
 
 #define PLIB_BEHAVIOR_MAX_NAME 32
 
@@ -49,6 +49,37 @@ extern "C"
         plib_behavior_update_fn update;
         plib_behavior_exit_fn exit;
     } plib_behavior_binding_t;
+
+    /** @brief How a node is built, for tools.  Since 1.1. */
+    typedef struct plib_behavior_node_info_s
+    {
+        uint32_t struct_size; /**< set it before the call */
+        const char *name;     /**< "?" without one; valid as long as the tree */
+        plib_behavior_node_type_t type;
+        int32_t target; /**< what an impulse refers to, or #PLIB_BEHAVIOR_INVALID_NODE */
+        int32_t child_count;
+        int32_t children[PLIB_BEHAVIOR_MAX_CHILDREN];
+    } plib_behavior_node_info_t;
+
+    /**
+     * @brief What a node is doing for one actor, for tools.  Since 1.1.
+     *
+     * A node only starts when `is_enabled`, `has_tags` and `has_stimulus` are true, no cooldown is
+     * left, and its own relevance test agrees.  That test isn't run here, because it is the
+     * game's code.
+     */
+    typedef struct plib_behavior_node_view_s
+    {
+        uint32_t struct_size; /**< set it before the call */
+        bool is_active;
+        bool has_run;
+        bool is_enabled;   /**< by the actor's style */
+        bool has_tags;     /**< the actor has one of the node's tags, or it needs none */
+        bool has_stimulus; /**< one of the node's stimuli is active, or it needs none */
+        float run_seconds;           /**< in this run; 0 when not active */
+        float seconds_since_run;     /**< since it last ended; 0 when active or never run */
+        float cooldown_seconds_left; /**< 0 when it may start */
+    } plib_behavior_node_view_t;
 
     typedef struct plib_behavior_api_s
     {
@@ -90,6 +121,13 @@ extern "C"
         bool (*actor_is_node_active)(const plib_behavior_agent_t *actor, int32_t node);
         /** @brief The active nodes from the root down.  @return How many were written. */
         int32_t (*actor_get_active_path)(const plib_behavior_agent_t *actor, int32_t *out_nodes, int32_t capacity);
+
+        /* Since 1.1, for tools such as `draw_behavior` in petelib_devtools_api.h. */
+        int32_t (*tree_get_node_count)(const plib_behavior_graph_t *tree);
+        int32_t (*tree_get_root)(const plib_behavior_graph_t *tree); /**< #PLIB_BEHAVIOR_INVALID_NODE without one */
+        plib_result_t (*tree_get_node)(const plib_behavior_graph_t *tree, int32_t node, plib_behavior_node_info_t *out_info);
+        const plib_behavior_graph_t *(*actor_get_tree)(const plib_behavior_agent_t *actor);
+        plib_result_t (*actor_get_node_view)(const plib_behavior_agent_t *actor, int32_t node, plib_behavior_node_view_t *out_view);
     } plib_behavior_api_t;
 
     /** @brief The table, for programs that don't use the plugin registry.  Never NULL. */

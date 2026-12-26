@@ -21,12 +21,14 @@
   "petelib_input_api.h",
   "petelib_jobs_api.h",
   "petelib_math.h",
+  "petelib_messages_api.h",
   "petelib_navigation.h",
   "petelib_navigation_v1.h",
   "petelib_net.h",
   "petelib_net_api.h",
   "petelib_packet.h",
   "petelib_plugin.h",
+  "petelib_profiler_api.h",
   "petelib_save_api.h",
   "petelib_settings_api.h",
   "petelib_synth.h",
@@ -62,6 +64,9 @@
   ],
   "PLIB_ASEPRITE_NO_TAG": [
    "(-1)"
+  ],
+  "PLIB_ASEPRITE_PANEL_PARTS": [
+   "9"
   ],
   "PLIB_ASSETS_API_NAME": [
    "\"plib.assets\""
@@ -237,6 +242,18 @@
   "PLIB_JOBS_NONE": [
    "0"
   ],
+  "PLIB_MESSAGES_API_NAME": [
+   "\"plib.messages\""
+  ],
+  "PLIB_MESSAGES_API_MAJOR": [
+   "1"
+  ],
+  "PLIB_MESSAGES_MAX_NAME": [
+   "48"
+  ],
+  "PLIB_MESSAGES_MAX_DEPTH": [
+   "16"
+  ],
   "PLIB_NAVIGATION_API_NAME": [
    "\"plib.navigation\""
   ],
@@ -303,6 +320,24 @@
   "PLIB_PLUGIN_DEFINE_ENTRY": [
    "(descriptor_pointer)PLIB_PLUGIN_C_LINKAGE const void*PLIB_PLUGIN_STATIC_ENTRY(void);PLIB_PLUGIN_C_LINKAGE const void*PLIB_PLUGIN_STATIC_ENTRY(void){return(const void*)(descriptor_pointer);}",
    "(descriptor_pointer)PLIB_PLUGIN_C_LINKAGE PLIB_PLUGIN_EXPORT const void*plib_plugin_entry(void);PLIB_PLUGIN_C_LINKAGE PLIB_PLUGIN_EXPORT const void*plib_plugin_entry(void){return(const void*)(descriptor_pointer);}"
+  ],
+  "PLIB_PROFILER_API_NAME": [
+   "\"plib.profiler\""
+  ],
+  "PLIB_PROFILER_API_MAJOR": [
+   "1"
+  ],
+  "PLIB_PROFILER_MAX_NAME": [
+   "48"
+  ],
+  "PLIB_PROFILER_MAX_ZONES": [
+   "512"
+  ],
+  "PLIB_PROFILER_MAX_THREADS": [
+   "64"
+  ],
+  "PLIB_PROFILER_MAX_DEPTH": [
+   "32"
   ],
   "PLIB_SAVE_API_NAME": [
    "\"plib.save\""
@@ -577,6 +612,23 @@
    "bool has_pivot",
    "plib_vec2_t pivot"
   ],
+  "plib_aseprite_panel_t": [
+   "uint32_t struct_size",
+   "int32_t slice",
+   "int32_t frame",
+   "plib_aseprite_rect_t area",
+   "float scale"
+  ],
+  "plib_aseprite_panel_part_t": [
+   "plib_aseprite_rect_t source",
+   "plib_aseprite_rect_t target"
+  ],
+  "plib_aseprite_panel_layout_t": [
+   "uint32_t struct_size",
+   "int32_t part_count",
+   "plib_aseprite_panel_part_t parts[PLIB_ASEPRITE_PANEL_PARTS]",
+   "plib_aseprite_rect_t content"
+  ],
   "plib_aseprite_api_t": [
    "uint32_t struct_size",
    "plib_result_t(*load_file)(const plib_core_api_t*core,const char*path,plib_aseprite_document_t**out_document)",
@@ -589,7 +641,8 @@
    "plib_result_t(*get_tag)(const plib_aseprite_document_t*document,int32_t tag,plib_aseprite_tag_info_t*out_tag)",
    "plib_result_t(*get_slice)(const plib_aseprite_document_t*document,int32_t slice,int32_t frame,plib_aseprite_slice_info_t*out_slice)",
    "int32_t(*get_frame_duration_ms)(const plib_aseprite_document_t*document,int32_t frame)",
-   "plib_result_t(*render_frame)(const plib_aseprite_document_t*document,int32_t frame,unsigned char*out_rgba,size_t capacity)"
+   "plib_result_t(*render_frame)(const plib_aseprite_document_t*document,int32_t frame,unsigned char*out_rgba,size_t capacity)",
+   "plib_result_t(*layout_panel)(const plib_aseprite_document_t*document,const plib_aseprite_panel_t*panel,plib_aseprite_panel_layout_t*out_layout)"
   ],
   "plib_animation_api_t": [
    "uint32_t struct_size",
@@ -612,7 +665,8 @@
    "plib_result_t(*sprite_create)(const plib_core_api_t*core,plib_aseprite_document_t*document,plib_sprite_t**out_sprite)",
    "void(*sprite_destroy)(plib_sprite_t*sprite)",
    "const plib_aseprite_document_t*(*get_document)(const plib_sprite_t*sprite)",
-   "plib_result_t(*draw)(const plib_sprite_t*sprite,const plib_sprite_draw_t*draw)"
+   "plib_result_t(*draw)(const plib_sprite_t*sprite,const plib_sprite_draw_t*draw)",
+   "plib_result_t(*draw_panel)(const plib_sprite_t*sprite,const plib_aseprite_panel_t*panel,plib_color_t tint)"
   ],
   "plib_assets_config_t": [
    "uint32_t struct_size",
@@ -744,6 +798,25 @@
    "plib_behavior_update_fn update",
    "plib_behavior_exit_fn exit"
   ],
+  "plib_behavior_node_info_t": [
+   "uint32_t struct_size",
+   "const char*name",
+   "plib_behavior_node_type_t type",
+   "int32_t target",
+   "int32_t child_count",
+   "int32_t children[PLIB_BEHAVIOR_MAX_CHILDREN]"
+  ],
+  "plib_behavior_node_view_t": [
+   "uint32_t struct_size",
+   "bool is_active",
+   "bool has_run",
+   "bool is_enabled",
+   "bool has_tags",
+   "bool has_stimulus",
+   "float run_seconds",
+   "float seconds_since_run",
+   "float cooldown_seconds_left"
+  ],
   "plib_behavior_api_t": [
    "uint32_t struct_size",
    "plib_result_t(*tree_create)(const plib_core_api_t*core,plib_behavior_graph_t**out_tree)",
@@ -767,7 +840,12 @@
    "plib_result_t(*actor_post_stimulus)(plib_behavior_agent_t*actor,int32_t stimulus,float duration_seconds)",
    "bool(*actor_has_stimulus)(const plib_behavior_agent_t*actor,int32_t stimulus)",
    "bool(*actor_is_node_active)(const plib_behavior_agent_t*actor,int32_t node)",
-   "int32_t(*actor_get_active_path)(const plib_behavior_agent_t*actor,int32_t*out_nodes,int32_t capacity)"
+   "int32_t(*actor_get_active_path)(const plib_behavior_agent_t*actor,int32_t*out_nodes,int32_t capacity)",
+   "int32_t(*tree_get_node_count)(const plib_behavior_graph_t*tree)",
+   "int32_t(*tree_get_root)(const plib_behavior_graph_t*tree)",
+   "plib_result_t(*tree_get_node)(const plib_behavior_graph_t*tree,int32_t node,plib_behavior_node_info_t*out_info)",
+   "const plib_behavior_graph_t*(*actor_get_tree)(const plib_behavior_agent_t*actor)",
+   "plib_result_t(*actor_get_node_view)(const plib_behavior_agent_t*actor,int32_t node,plib_behavior_node_view_t*out_view)"
   ],
   "plib_console_command_t": [
    "char name[PLIB_CONSOLE_MAX_NAME]",
@@ -857,11 +935,22 @@
    "plib_devtools_mode_t mode",
    "int verify_target"
   ],
+  "plib_devtools_panel_t": [
+   "uint32_t struct_size",
+   "const char*title",
+   "int32_t x",
+   "int32_t y",
+   "int32_t width",
+   "int32_t height",
+   "int32_t font_size"
+  ],
   "plib_devtools_api_t": [
    "uint32_t struct_size",
    "plib_result_t(*parse_arguments)(int32_t argument_count,char*const*arguments,const char*target_option,char*out_folder,size_t folder_size,plib_devtools_args_t*out_arguments)",
    "plib_result_t(*save_png)(const unsigned char*rgba,int32_t width,int32_t height,const char*folder,const char*name)",
-   "plib_result_t(*save_screenshot)(const char*folder,const char*name)"
+   "plib_result_t(*save_screenshot)(const char*folder,const char*name)",
+   "plib_result_t(*draw_behavior)(const plib_behavior_agent_t*actor,const plib_devtools_panel_t*panel)",
+   "plib_result_t(*draw_profile)(const plib_profiler_t*profiler,const plib_devtools_panel_t*panel)"
   ],
   "plib_game_config_t": [
    "uint32_t struct_size",
@@ -881,7 +970,9 @@
    "plib_result_t(*open_window)(const plib_game_config_t*config)",
    "const char*folder",
    "const char*assets_folder",
-   "bool is_development"
+   "bool is_development",
+   "plib_messages_t*messages",
+   "plib_profiler_t*profiler"
   ],
   "plib_game_api_t": [
    "uint32_t struct_size",
@@ -1008,6 +1099,27 @@
    "void(*wait_for_owner)(plib_jobs_t*pool,const char*owner)",
    "plib_result_t(*run_parallel)(plib_jobs_t*pool,int32_t item_count,int32_t batch_size,plib_job_range_fn run,void*user)",
    "int32_t(*get_worker_count)(const plib_jobs_t*pool)"
+  ],
+  "plib_messages_config_t": [
+   "uint32_t struct_size",
+   "size_t max_waiting_bytes"
+  ],
+  "plib_message_t": [
+   "uint32_t struct_size",
+   "const char*name",
+   "const void*data",
+   "size_t size"
+  ],
+  "plib_messages_api_t": [
+   "uint32_t struct_size",
+   "plib_result_t(*create)(const plib_core_api_t*core,const plib_messages_config_t*config,plib_messages_t**out_messages)",
+   "void(*destroy)(plib_messages_t*messages)",
+   "plib_result_t(*subscribe)(plib_messages_t*messages,const char*owner,const char*name,plib_message_fn receive,void*user)",
+   "int32_t(*unsubscribe_owner)(plib_messages_t*messages,const char*owner)",
+   "plib_result_t(*send)(plib_messages_t*messages,const char*name,const void*data,size_t size)",
+   "plib_result_t(*post)(plib_messages_t*messages,const char*name,const void*data,size_t size)",
+   "int32_t(*deliver)(plib_messages_t*messages)",
+   "int32_t(*get_subscriber_count)(const plib_messages_t*messages,const char*name)"
   ],
   "plib_navigation_grid_config_t": [
    "uint32_t struct_size",
@@ -1191,6 +1303,31 @@
    "const void*host_services",
    "int host_services_version",
    "char error[PLIB_PLUGIN_ERROR_SIZE]"
+  ],
+  "plib_profiler_config_t": [
+   "uint32_t struct_size",
+   "int32_t event_capacity"
+  ],
+  "plib_profiler_zone_t": [
+   "uint32_t struct_size",
+   "char name[PLIB_PROFILER_MAX_NAME]",
+   "int32_t depth",
+   "int32_t call_count",
+   "float last_milliseconds",
+   "float average_milliseconds",
+   "float peak_milliseconds"
+  ],
+  "plib_profiler_api_t": [
+   "uint32_t struct_size",
+   "plib_result_t(*create)(const plib_core_api_t*core,const plib_profiler_config_t*config,plib_profiler_t**out_profiler)",
+   "void(*destroy)(plib_profiler_t*profiler)",
+   "void(*begin)(plib_profiler_t*profiler,const char*name)",
+   "void(*end)(plib_profiler_t*profiler)",
+   "void(*set_thread_name)(plib_profiler_t*profiler,const char*name)",
+   "void(*next_frame)(plib_profiler_t*profiler)",
+   "int32_t(*get_zone_count)(const plib_profiler_t*profiler)",
+   "plib_result_t(*get_zone)(const plib_profiler_t*profiler,int32_t zone,plib_profiler_zone_t*out_zone)",
+   "plib_result_t(*write_trace)(plib_profiler_t*profiler,const char*path)"
   ],
   "plib_save_write_t": [
    "uint32_t struct_size",
@@ -1404,6 +1541,8 @@
   "plib_random_chance": "bool plib_random_chance(float probability)",
   "plib_random_float_range_from": "float plib_random_float_range_from(uint64_t*stream,float min_value,float max_value)",
   "plib_random_chance_from": "bool plib_random_chance_from(uint64_t*stream,float probability)",
+  "plib_messages_get_api": "const plib_messages_api_t*plib_messages_get_api(void)",
+  "plib_messages_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_messages_get_plugin_desc(void)",
   "plib_navigation_get_api_v2": "const plib_navigation_api_v2_t*plib_navigation_get_api_v2(void)",
   "plib_navigation_get_plugin_desc_v2": "const plib_plugin_desc_v2_t*plib_navigation_get_plugin_desc_v2(void)",
   "plib_navigation_plugin_descriptor": "const plib_plugin_desc_t*plib_navigation_plugin_descriptor(void)",
@@ -1472,6 +1611,8 @@
   "plib_plugin_get_api": "const void*plib_plugin_get_api(const plib_plugin_registry_t*registry,const char*name,int min_version)",
   "plib_plugin_find_api": "const void*plib_plugin_find_api(const plib_plugin_registry_t*registry,const char*name,uint16_t major,uint16_t minor)",
   "plib_plugin_get_error": "const char*plib_plugin_get_error(const plib_plugin_registry_t*registry)",
+  "plib_profiler_get_api": "const plib_profiler_api_t*plib_profiler_get_api(void)",
+  "plib_profiler_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_profiler_get_plugin_desc(void)",
   "plib_save_get_api": "const plib_save_api_t*plib_save_get_api(void)",
   "plib_save_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_save_get_plugin_desc(void)",
   "plib_settings_get_api": "const plib_settings_api_t*plib_settings_get_api(void)",
@@ -1515,27 +1656,32 @@
   "plib_job_t": "typedef uint64_t plib_job_t",
   "plib_job_fn": "typedef void(*plib_job_fn)(void*user)",
   "plib_job_range_fn": "typedef void(*plib_job_range_fn)(void*user,int32_t first,int32_t count)",
+  "plib_messages_t": "typedef struct plib_messages_s plib_messages_t",
+  "plib_message_fn": "typedef void(*plib_message_fn)(void*user,const plib_message_t*message)",
   "plib_navigation_grid_t": "typedef struct plib_navigation_grid_s plib_navigation_grid_t",
   "plib_net_port_t": "typedef struct plib_net_port_s plib_net_port_t",
   "plib_batch_send_fn": "typedef void(*plib_batch_send_fn)(const unsigned char*data,int size,void*user)",
   "plib_plugin_registry_t": "typedef struct plib_plugin_registry_s plib_plugin_registry_t",
+  "plib_profiler_t": "typedef struct plib_profiler_s plib_profiler_t",
   "plib_settings_t": "typedef struct plib_settings_s plib_settings_t"
  },
  "minors": {
-  "PLIB_ASEPRITE_API": 0,
+  "PLIB_ASEPRITE_API": 1,
   "PLIB_ANIMATION_API": 0,
-  "PLIB_SPRITE_API": 0,
+  "PLIB_SPRITE_API": 1,
   "PLIB_ASSETS_API": 0,
   "PLIB_AUDIO_API": 0,
-  "PLIB_BEHAVIOR_API": 0,
+  "PLIB_BEHAVIOR_API": 1,
   "PLIB_CONSOLE_API": 0,
   "PLIB_CRASH_API": 0,
-  "PLIB_DEVTOOLS_API": 0,
+  "PLIB_DEVTOOLS_API": 1,
   "PLIB_GAME_API": 0,
   "PLIB_INPUT_API": 1,
   "PLIB_JOBS_API": 0,
+  "PLIB_MESSAGES_API": 0,
   "PLIB_NAVIGATION_API": 0,
   "PLIB_NET_API": 0,
+  "PLIB_PROFILER_API": 0,
   "PLIB_SAVE_API": 0,
   "PLIB_SETTINGS_API": 0,
   "PLIB_SYNTH_API": 0,

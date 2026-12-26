@@ -26,6 +26,8 @@ const void *PLIB_PLUGIN_STATIC_ENTRY(void); /**< the game, compiled into this pr
 
 static plib_plugin_registry_t registry;
 static plib_game_config_t current; /**< what the window was last told */
+static plib_messages_t *messages = NULL;
+static plib_profiler_t *profiler = NULL;
 
 static void host_log(const plib_log_level_t level, const char *const message)
 {
@@ -98,9 +100,37 @@ static void close_window(void)
     }
 }
 
+/** @brief Makes what the host lends to every plugin.  A failure leaves NULL, which both modules accept. */
+static void create_services(plib_game_host_t *const host)
+{
+    const plib_core_api_t *const core = plib_core_get_api();
+
+    plib_messages_get_api()->create(core, NULL, &messages);
+
+    if (host->is_development)
+    {
+        plib_profiler_get_api()->create(core, NULL, &profiler);
+        plib_profiler_get_api()->set_thread_name(profiler, "main");
+    }
+
+    host->messages = messages;
+    host->profiler = profiler;
+}
+
+static void destroy_services(void)
+{
+    plib_messages_get_api()->destroy(messages);
+    plib_profiler_get_api()->destroy(profiler);
+
+    messages = NULL;
+    profiler = NULL;
+}
+
 /** @brief Runs frames until the game or the player quits.  @return The exit code. */
 static int run_frames(const plib_plugin_t *const game)
 {
+    const plib_profiler_api_t *const marks = plib_profiler_get_api();
+
     while (!(IsWindowReady() && WindowShouldClose()))
     {
         if (plib_plugin_poll(&registry, NULL) > 0) /* logs its own errors */
@@ -124,9 +154,22 @@ static int run_frames(const plib_plugin_t *const game)
 
         const float delta_seconds = IsWindowReady() ? GetFrameTime() : 0.0f;
 
-        plib_plugin_update_all(&registry, delta_seconds);
+        marks->begin(profiler, "messages");
+        plib_messages_get_api()->deliver(messages);
+        marks->end(profiler);
 
-        if (!api->frame(game->context.state, delta_seconds))
+        marks->begin(profiler, "plugins");
+        plib_plugin_update_all(&registry, delta_seconds);
+        marks->end(profiler);
+
+        marks->begin(profiler, "game");
+
+        const bool is_running = api->frame(game->context.state, delta_seconds);
+
+        marks->end(profiler);
+        marks->next_frame(profiler);
+
+        if (!is_running)
         {
             return (api->get_exit_code != NULL) ? (int)api->get_exit_code(game->context.state) : 0;
         }
@@ -174,6 +217,7 @@ int main(const int argc, char **const argv)
 #endif
 
     memset(&current, 0, sizeof(current));
+    create_services(&host);
     plib_plugin_registry_init(&registry, &host, NULL, 0);
 
     const plib_plugin_t *const game = plib_builtin_add_all(&registry) ? add_game(program_folder) : NULL;
@@ -197,6 +241,7 @@ int main(const int argc, char **const argv)
 
     /* The game stops while its window is still open. */
     plib_plugin_stop_all(&registry);
+    destroy_services();
     close_window();
     plib_core_shutdown(); /* names whatever was not released */
     return exit_code;

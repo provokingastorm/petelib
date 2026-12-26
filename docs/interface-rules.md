@@ -11,7 +11,7 @@ Every module follows these rules through its function table.
 | `plib.console` | `petelib_console_api.h` | The in-game console |
 | `plib.aseprite` | `petelib_aseprite_api.h` | Reads Aseprite files, without a window |
 | `plib.animation` | `petelib_aseprite_api.h` | Plays a file's tags |
-| `plib.sprite` | `petelib_aseprite_api.h` | Draws a file's frames |
+| `plib.sprite` | `petelib_aseprite_api.h` | Draws a file's frames, and slices as panels of any size |
 | `plib.synth` | `petelib_synth_api.h` | Renders sounds into buffers |
 | `plib.net` | `petelib_net_api.h` | UDP sockets |
 | `plib.ui` | `petelib_ui_api.h` | Draws text |
@@ -21,7 +21,9 @@ Every module follows these rules through its function table.
 | `plib.save` | `petelib_save_api.h` | Save files that survive crashes |
 | `plib.settings` | `petelib_settings_api.h` | Named values for menus, a text file and the console |
 | `plib.crash` | `petelib_crash_api.h` | Writes a report when the game crashes |
-| `plib.devtools` | `petelib_devtools_api.h` | Screenshots; left out with `PETELIB_NO_DEVTOOLS` |
+| `plib.messages` | `petelib_messages_api.h` | Messages between plugins that don't know each other |
+| `plib.profiler` | `petelib_profiler_api.h` | Measures where a frame's time goes |
+| `plib.devtools` | `petelib_devtools_api.h` | Behavior tree viewer, profile, screenshots; left out with `PETELIB_NO_DEVTOOLS` |
 | `game` | `petelib_game.h` | Your game |
 
 `plib_builtin_add_all` in `petelib_builtin.h` adds all of petelib's own. Math and
@@ -173,7 +175,8 @@ Before you ship:
 
 - **The main thread** does everything that draws or touches the window, and calls
   `create` and `destroy`. Assets and settings belong to it entirely.
-- **Any thread** may use jobs, the mixer, saves and the core.
+- **Any thread** may use jobs, the mixer, saves and the core, post messages, and mark work
+  for the profiler.
 - **Write files in the background:** `write_in_background` for saves and
   `save_in_background` for settings. Creating a file can hold up a frame for a tenth
   of a second, and a key pressed and released in that time is lost.
@@ -184,7 +187,7 @@ Before you ship:
 - **`suspend` removes everything that points at the plugin's code:** worker
   threads, callbacks and console commands. `resume` puts them back. Register
   commands with `plib_console_register_owned`, so that one call to
-  `plib_console_unregister_owner` removes them.
+  `plib_console_unregister_owner` removes them. For messages it is `unsubscribe_owner`.
 - **Raise `state_version`** when the layout of anything kept across a reload
   changes, including memory from `context->core`.
 - **A failed reload is undone, but only the state block is restored.** Do what can

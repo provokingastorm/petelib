@@ -72,6 +72,8 @@ extern "C"
     bool plib_os_thread_start(plib_os_thread_t *thread, void (*run)(void *user), void *user);
     void plib_os_thread_join(plib_os_thread_t *thread);
     int32_t plib_os_get_processor_count(void);
+    /** @brief A number that no other running thread has.  A later thread may get it again. */
+    uint64_t plib_os_get_thread_id(void);
 
     /**
      * @brief Reads a whole file into memory from the core.  One zero byte follows the contents.

@@ -191,7 +191,7 @@ tables of other plugins, petelib's own included.
 
 | Header | For |
 |---|---|
-| `petelib.h` | Everything but the function tables below |
+| `petelib.h` | Everything, or include only the headers you need |
 | `petelib_version.h` | The version, for example `PLIB_VERSION_TEXT` |
 | `petelib_core.h` | Results, memory, log, clock, random numbers |
 | `petelib_game.h`, `petelib_plugin.h`, `petelib_builtin.h` | Games and other plugins |
@@ -383,6 +383,10 @@ loaded again while the game runs. Take its value from the host's `is_development
 tags and slices. Request one as `PLIB_ASSET_SPRITE`, play its tags with `plib.animation`
 and draw it with `plib.sprite`. `examples/star_catcher` shows it in use.
 
+For buttons and windows of any size, make a slice in Aseprite and turn on "9-slices" in its
+properties. `draw_panel` keeps its corners as they are and stretches the rest. `layout_panel`
+tells you where the inside is, for your text.
+
 ### Input
 
 `petelib_input_api.h` turns the keyboard and gamepads into one virtual pad per player.
@@ -514,6 +518,10 @@ if (behavior->tree_create(core, &tree) == PLIB_OK)
 behavior->actor_tick(actor, 0.1f); /* every simulation step */
 ```
 
+To see what a character is doing and why, call `draw_behavior` from
+`petelib_devtools_api.h` while you draw. It shows the whole tree: what is active, what waits
+for its cooldown, and what the character's style, tags or stimuli rule out.
+
 ### Network
 
 `petelib_net_api.h` sends and receives UDP datagrams, and `petelib_packet.h` writes and
@@ -541,6 +549,62 @@ A `plib_reader_t` never reads past the end: check its `overflow` before you use 
 There is no encryption and no protection against forged senders or floods. For a public
 game server, use an established network library instead.
 
+### Messages between plugins
+
+`petelib_messages_api.h` lets one plugin tell others what happened, without knowing them.
+
+<!-- code: tests/test_manual.c#messages types -->
+```c
+typedef struct player_hurt_s
+{
+    int32_t health;
+} player_hurt_t;
+
+static void on_player_hurt(void *const user, const plib_message_t *const message)
+{
+    int32_t *const shown_health = (int32_t *)user;
+
+    if (message->size == sizeof(player_hurt_t))
+    {
+        *shown_health = ((const player_hurt_t *)message->data)->health;
+    }
+}
+```
+
+<!-- code: tests/test_manual.c#messages -->
+```c
+messages->subscribe(bus, "my_hud", "player.hurt", on_player_hurt, &shown_health);
+
+const player_hurt_t hurt = { .health = 40 };
+
+messages->send(bus, "player.hurt", &hurt, sizeof(hurt)); /* or post, from another thread */
+```
+
+In a game with a host, use `messages` from the `plib_game_host_t`: all plugins share it, and
+the host delivers what was posted before each frame. Call `unsubscribe_owner` in `suspend`
+and `stop`, and subscribe again in `resume`.
+
+### Profiler
+
+`petelib_profiler_api.h` shows where a frame's time goes.
+
+<!-- code: tests/test_manual.c#profiler -->
+```c
+const plib_profiler_api_t *const profiler = plib_profiler_get_api();
+const plib_devtools_panel_t corner = { .struct_size = sizeof(corner), .x = 10, .y = 10 };
+
+profiler->begin(marks, "enemies");
+update_enemies();
+profiler->end(marks);
+
+devtools->draw_profile(marks, &corner);       /* while you draw a frame */
+profiler->write_trace(marks, "trace.json"); /* open it on https://ui.perfetto.dev */
+```
+
+In a game with a host, use `profiler` from the `plib_game_host_t`. In a build to ship it is
+`NULL`, and the marks then do nothing, so they can stay in your code. Press F3 in
+`examples/star_catcher` to see it.
+
 ### Crash reports
 
 `petelib_crash_api.h` writes a text file when the game crashes, and on Windows also a
@@ -564,7 +628,7 @@ send one.
 |---|---|
 | `petelib_ui_api.h`, `petelib_ui.h` | Text with a shadow, centered or right-aligned |
 | `petelib_math.h` | Vector helpers, random floats, chances |
-| `petelib_devtools_api.h`, `petelib_devtools.h` | Screenshots and test options |
+| `petelib_devtools_api.h`, `petelib_devtools.h` | Behavior tree viewer, profile, screenshots and test options |
 
 ## The older functions
 

@@ -16,8 +16,11 @@
 #include "petelib_behavior_api.h"
 #include "petelib_console_api.h"
 #include "petelib_crash_api.h"
+#include "petelib_devtools_api.h"
 #include "petelib_jobs_api.h"
+#include "petelib_messages_api.h"
 #include "petelib_net_api.h"
+#include "petelib_profiler_api.h"
 #include "petelib_save_api.h"
 #include "petelib_settings_api.h"
 #include "petelib_synth_api.h"
@@ -383,6 +386,70 @@ static void test_net(void)
     net->port_close(port);
 }
 
+/* [messages types] */
+typedef struct player_hurt_s
+{
+    int32_t health;
+} player_hurt_t;
+
+static void on_player_hurt(void *const user, const plib_message_t *const message)
+{
+    int32_t *const shown_health = (int32_t *)user;
+
+    if (message->size == sizeof(player_hurt_t))
+    {
+        *shown_health = ((const player_hurt_t *)message->data)->health;
+    }
+}
+/* [/messages types] */
+
+static void test_messages(void)
+{
+    const plib_messages_api_t *const messages = plib_messages_get_api();
+    plib_messages_t *bus = NULL;
+    int32_t shown_health = 100;
+
+    CHECK(messages->create(core, NULL, &bus) == PLIB_OK);
+
+    /* [messages] */
+    messages->subscribe(bus, "my_hud", "player.hurt", on_player_hurt, &shown_health);
+
+    const player_hurt_t hurt = { .health = 40 };
+
+    messages->send(bus, "player.hurt", &hurt, sizeof(hurt)); /* or post, from another thread */
+    /* [/messages] */
+
+    CHECK(shown_health == 40);
+    messages->destroy(bus);
+}
+
+static void update_enemies(void)
+{
+}
+
+static void test_profiler(void)
+{
+    const plib_devtools_api_t *const devtools = plib_devtools_get_api();
+    plib_profiler_t *marks = NULL;
+
+    CHECK(plib_profiler_get_api()->create(core, NULL, &marks) == PLIB_OK);
+
+    /* [profiler] */
+    const plib_profiler_api_t *const profiler = plib_profiler_get_api();
+    const plib_devtools_panel_t corner = { .struct_size = sizeof(corner), .x = 10, .y = 10 };
+
+    profiler->begin(marks, "enemies");
+    update_enemies();
+    profiler->end(marks);
+
+    devtools->draw_profile(marks, &corner);       /* while you draw a frame */
+    profiler->write_trace(marks, "trace.json"); /* open it on https://ui.perfetto.dev */
+    /* [/profiler] */
+
+    CHECK(remove("trace.json") == 0);
+    profiler->destroy(marks);
+}
+
 static void test_crash(void)
 {
     /* [crash] */
@@ -423,6 +490,8 @@ int main(void)
     test_navigation();
     test_behavior();
     test_net();
+    test_messages();
+    test_profiler();
     test_crash();
 
     jobs->destroy(pool);

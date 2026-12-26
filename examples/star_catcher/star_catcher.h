@@ -111,6 +111,8 @@ typedef struct game_s
     const plib_sprite_api_t *sprite_api;
     const plib_synth_api_t *synth;
     const plib_ui_api_t *ui;
+    const plib_profiler_api_t *profiler_api;
+    const plib_devtools_api_t *devtools; /**< may be NULL: a shipped game can leave it out */
 
     plib_jobs_t *pool;
     plib_audio_t *mixer;
@@ -118,6 +120,7 @@ typedef struct game_s
     plib_settings_t *settings;
     plib_console_t *console;
     plib_input_pad_t *pad;
+    plib_profiler_t *profiler; /**< the host's; NULL in a shipped game */
 
     plib_asset_t sprites;
     uint32_t sprites_version;
@@ -128,6 +131,7 @@ typedef struct game_s
     char settings_path[512];
     bool has_window;
     bool wants_quit;
+    bool is_profile_shown; /**< F3 */
 
     screen_t screen;
     screen_t settings_from; /**< where "Back" in the settings leads */

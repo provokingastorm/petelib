@@ -353,7 +353,7 @@ static inline void put_palette(buffer_t *const buffer, const Color *const colors
  * 4 inside  visible child of the hidden group, white
  * @endverbatim
  */
-static void build_rgba_doc(buffer_t *const buffer)
+static inline void build_rgba_doc(buffer_t *const buffer)
 {
     static const unsigned char fixed_huffman_blue_green[] = { 0x78, 0xda, 0x63, 0x60, 0xf8, 0xff, 0x9f, 0xe1, 0x3f, 0xc3, 0x7f, 0x00, 0x0e, 0xf9, 0x03, 0xfd };
     static const unsigned char blue_green[8] = { 0, 0, 255, 255, 0, 255, 0, 255 };

@@ -42,7 +42,9 @@
 #include <stdint.h>
 
 #include "petelib_core.h"
+#include "petelib_messages_api.h"
 #include "petelib_plugin.h"
+#include "petelib_profiler_api.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -87,6 +89,8 @@ extern "C"
         const char *folder;        /**< where the program is; ends with a slash */
         const char *assets_folder; /**< see petelib_add_game in CMakeLists.txt */
         bool is_development;       /**< false in a shipping build: don't watch files */
+        plib_messages_t *messages; /**< between plugins; delivered before each frame */
+        plib_profiler_t *profiler; /**< NULL in a shipping build, where marks do nothing */
     } plib_game_host_t;
 
     /** @brief The game's function table. */

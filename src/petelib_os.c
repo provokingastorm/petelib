@@ -114,6 +114,11 @@ int32_t plib_os_get_processor_count(void)
     return (int32_t)info.dwNumberOfProcessors;
 }
 
+uint64_t plib_os_get_thread_id(void)
+{
+    return (uint64_t)GetCurrentThreadId();
+}
+
 /* ========================================================================== */
 /* Windows: files                                                             */
 /* ========================================================================== */
@@ -345,6 +350,16 @@ int32_t plib_os_get_processor_count(void)
     const long count = sysconf(_SC_NPROCESSORS_ONLN);
 
     return (count > 0) ? (int32_t)count : 1;
+}
+
+uint64_t plib_os_get_thread_id(void)
+{
+    const pthread_t self = pthread_self();
+    uint64_t id = 0;
+
+    /* A number on Linux, a pointer on macOS. */
+    memcpy(&id, &self, (sizeof(self) < sizeof(id)) ? sizeof(self) : sizeof(id));
+    return id;
 }
 
 /* ========================================================================== */

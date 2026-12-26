@@ -61,6 +61,7 @@ add_library(petelib STATIC
     src/petelib_input_api.c
     src/petelib_jobs_api.c
     src/petelib_math.c
+    src/petelib_messages_api.c
     src/petelib_navigation.c
     src/petelib_navigation_v1.c
     src/petelib_net.c
@@ -68,6 +69,7 @@ add_library(petelib STATIC
     src/petelib_os.c
     src/petelib_packet.c
     src/petelib_plugin.c
+    src/petelib_profiler_api.c
     src/petelib_save_api.c
     src/petelib_settings_api.c
     src/petelib_synth.c
@@ -96,6 +98,7 @@ add_library(petelib STATIC
     src/petelib_internal.h
     src/petelib_jobs_api.h
     src/petelib_math.h
+    src/petelib_messages_api.h
     src/petelib_navigation.h
     src/petelib_navigation_v1.h
     src/petelib_net.h
@@ -103,6 +106,7 @@ add_library(petelib STATIC
     src/petelib_os.h
     src/petelib_packet.h
     src/petelib_plugin.h
+    src/petelib_profiler_api.h
     src/petelib_save_api.h
     src/petelib_settings_api.h
     src/petelib_synth.h
@@ -137,6 +141,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_internal.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_jobs_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_math.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_messages_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation_v1.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net.h"
@@ -144,6 +149,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_os.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_packet.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_profiler_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_save_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_settings_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
@@ -418,6 +424,9 @@ if (PETELIB_BUILD_TESTS)
     petelib_add_test(audio)
     petelib_add_test(assets)
     petelib_add_test(crash)
+    petelib_add_test(messages)
+    petelib_add_test(profiler)
+    petelib_add_test(viewers)
 
     if (PETELIB_HOT_RELOAD)
     # Hot reload: builds of one plugin that the test swaps while it runs.
@@ -509,7 +518,8 @@ if (PETELIB_BUILD_TESTS)
         src/petelib_core.c src/petelib_navigation.c src/petelib_behavior_api.c
         src/petelib_console_api.c src/petelib_net_api.c src/petelib_os.c
         src/petelib_jobs_api.c src/petelib_save_api.c src/petelib_settings_api.c
-        src/petelib_crash_api.c tests/no_raylib_headers.c)
+        src/petelib_crash_api.c src/petelib_messages_api.c src/petelib_profiler_api.c
+        tests/no_raylib_headers.c)
     target_include_directories(petelib_no_raylib_check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     petelib_set_test_flags(petelib_no_raylib_check)
 

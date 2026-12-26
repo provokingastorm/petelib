@@ -70,6 +70,7 @@ New modules follow [the interface rules](docs/interface-rules.md).
 | `petelib_save_api.h` | Saves with a version, a checksum and a backup |
 | `petelib_jobs_api.h` | Work on other threads |
 | `petelib_crash_api.h` | Crash reports |
+| `petelib_profiler_api.h` | Where a frame's time goes, on screen or as a trace file |
 
 [examples/star_catcher](examples/star_catcher) uses all of them in a small complete
 game: menus, music, changeable keys, a saved best score and sprites from Aseprite. To
