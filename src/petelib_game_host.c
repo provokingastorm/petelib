@@ -15,7 +15,7 @@
 #include "petelib_plugin.h"
 
 #ifndef PLIB_GAME_MODULE_FILE
-#error Define PLIB_GAME_MODULE_FILE to the shared game library's file name.
+#error Define PLIB_GAME_MODULE_FILE to the file name of the shared game library.
 #endif
 
 #define GAME_HOST_NAME "game host"

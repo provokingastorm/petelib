@@ -111,6 +111,8 @@ static void fake_set_title(const char *const text)
 /* ========================================================================== */
 
 #define GIVE_UP_SECONDS 20.0
+#define SETTLE_SECONDS 0.02
+#define FILE_TIME_SECONDS 0.05
 
 static game_record_t record;
 static int stage = 0;
@@ -125,6 +127,9 @@ static bool build_variant(const int variant)
 
     snprintf(from, sizeof(from), "%spetelib_game_%d%s", folder, variant, PLIB_RELOAD_EXTENSION);
     snprintf(to, sizeof(to), "%s%s", folder, PLIB_GAME_MODULE_FILE);
+
+    /* Changes are noticed by the file's time, and Windows may give two quick writes the same one. */
+    plib_net_sleep_seconds(FILE_TIME_SECONDS);
 
     unsigned char *const bytes = LoadFileData(from, &size);
     const bool is_written = bytes != NULL && SaveFileData(to, bytes, size);
@@ -141,7 +146,7 @@ static plib_plugin_t *find_game(void)
 /** @brief Goes to the next stage, with a new build in place. */
 static void rebuild(const int variant)
 {
-    find_game()->module.settle_seconds = 0.0;
+    find_game()->module.settle_seconds = SETTLE_SECONDS;
     CHECK(build_variant(variant));
     stage += 1;
 }
@@ -168,7 +173,12 @@ static int run(const int variant, const frame_script_fn new_script)
 
     CHECK(!has_window && !has_sound);
     CHECK(calls_without_window == 0);
-    CHECK(plib_net_time_seconds() < give_up);
+
+    if (plib_net_time_seconds() >= give_up)
+    {
+        printf("gave up at stage %d: %s\n", stage, plib_plugin_get_error(&registry));
+        checks_failed += 1;
+    }
 
     plib_core_memory_stats_t stats;
 

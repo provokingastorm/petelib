@@ -35,7 +35,7 @@
 #include <unistd.h>
 #endif
 
-#define PLIB_HOT_RELOAD_ERROR_SIZE 256
+#define PLIB_HOT_RELOAD_ERROR_SIZE (PLIB_HOT_RELOAD_MAX_PATH + 128) /**< a message and a path */
 #define PLIB_HOT_RELOAD_COPY_MARK "_hot_"   /**< in the name of every copy */
 #define PLIB_HOT_RELOAD_MAX_NAME_TRIES 1000 /**< copy names to try before giving up */
 #define PLIB_HOT_RELOAD_MAX_ATTEMPTS 3      /**< loads of one file before it counts as broken */
