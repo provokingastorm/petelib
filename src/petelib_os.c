@@ -216,24 +216,38 @@ bool plib_os_remove_file(const char *const path)
     return to_wide(path, wide) && DeleteFileW(wide);
 }
 
-int64_t plib_os_get_write_time(const char *const path)
+plib_os_stamp_t plib_os_get_stamp(const char *const path)
 {
     wchar_t wide[PLIB_OS_MAX_PATH];
     WIN32_FILE_ATTRIBUTE_DATA info;
+    plib_os_stamp_t stamp = { PLIB_OS_NO_TIME, 0 };
 
-    if (!to_wide(path, wide) || !GetFileAttributesExW(wide, GetFileExInfoStandard, &info))
+    if (to_wide(path, wide) && GetFileAttributesExW(wide, GetFileExInfoStandard, &info))
     {
-        return PLIB_OS_NO_TIME;
+        stamp.write_time = ((int64_t)info.ftLastWriteTime.dwHighDateTime << 32) | (int64_t)info.ftLastWriteTime.dwLowDateTime;
+        stamp.size = ((int64_t)info.nFileSizeHigh << 32) | (int64_t)info.nFileSizeLow;
     }
 
-    return ((int64_t)info.ftLastWriteTime.dwHighDateTime << 32) | (int64_t)info.ftLastWriteTime.dwLowDateTime;
+    return stamp;
 }
 
 static bool make_one_folder(const char *const path)
 {
     wchar_t wide[PLIB_OS_MAX_PATH];
 
-    return to_wide(path, wide) && (CreateDirectoryW(wide, NULL) || GetLastError() == ERROR_ALREADY_EXISTS);
+    if (!to_wide(path, wide))
+    {
+        return false;
+    }
+
+    if (CreateDirectoryW(wide, NULL))
+    {
+        return true;
+    }
+
+    const DWORD attributes = GetFileAttributesW(wide);
+
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 }
 
 bool plib_os_get_data_folder(char *const out_path, const size_t capacity)
@@ -306,12 +320,24 @@ bool plib_os_thread_start(plib_os_thread_t *const thread, void (*const run)(void
 {
     thread->run = run;
     thread->user = user;
-    return pthread_create((pthread_t *)(void *)thread->storage, NULL, run_thread, thread) == 0;
+
+    pthread_t handle;
+
+    if (pthread_create(&handle, NULL, run_thread, thread) != 0)
+    {
+        return false;
+    }
+
+    memcpy(thread->storage, &handle, sizeof(handle));
+    return true;
 }
 
 void plib_os_thread_join(plib_os_thread_t *const thread)
 {
-    pthread_join(*(pthread_t *)(void *)thread->storage, NULL);
+    pthread_t handle;
+
+    memcpy(&handle, thread->storage, sizeof(handle));
+    pthread_join(handle, NULL);
 }
 
 int32_t plib_os_get_processor_count(void)
@@ -424,13 +450,14 @@ bool plib_os_remove_file(const char *const path)
     return unlink(path) == 0;
 }
 
-int64_t plib_os_get_write_time(const char *const path)
+plib_os_stamp_t plib_os_get_stamp(const char *const path)
 {
     struct stat info;
+    plib_os_stamp_t stamp = { PLIB_OS_NO_TIME, 0 };
 
     if (stat(path, &info) != 0)
     {
-        return PLIB_OS_NO_TIME;
+        return stamp;
     }
 
 #if defined(__APPLE__)
@@ -439,12 +466,16 @@ int64_t plib_os_get_write_time(const char *const path)
     const struct timespec write_time = info.st_mtim;
 #endif
 
-    return (int64_t)write_time.tv_sec * NANOSECONDS_PER_SECOND + (int64_t)write_time.tv_nsec;
+    stamp.write_time = (int64_t)write_time.tv_sec * NANOSECONDS_PER_SECOND + (int64_t)write_time.tv_nsec;
+    stamp.size = (int64_t)info.st_size;
+    return stamp;
 }
 
 static bool make_one_folder(const char *const path)
 {
-    return mkdir(path, 0755) == 0 || errno == EEXIST;
+    struct stat info;
+
+    return mkdir(path, 0755) == 0 || (stat(path, &info) == 0 && S_ISDIR(info.st_mode));
 }
 
 bool plib_os_get_data_folder(char *const out_path, const size_t capacity)

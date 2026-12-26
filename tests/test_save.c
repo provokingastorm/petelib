@@ -212,11 +212,18 @@ static void test_unicode(void)
 
     snprintf(path, sizeof(path), "%s/\xC3\xBC.sav", folder);
     CHECK(plib_os_make_folder(folder) && plib_os_make_folder(folder));
-    CHECK(plib_os_write_file(path, "abc", 3) == PLIB_OK && plib_os_get_write_time(path) != PLIB_OS_NO_TIME);
+    CHECK(plib_os_write_file(path, "abc", 3) == PLIB_OK && plib_os_get_stamp(path).write_time != PLIB_OS_NO_TIME);
     CHECK(plib_os_read_file(core, "test", path, 3, &data, &size) == PLIB_OK && size == 3 && strcmp((const char *)data, "abc") == 0);
     core->release(data);
     CHECK(plib_os_read_file(core, "test", path, 2, &data, &size) == PLIB_ERROR_CAPACITY && data == NULL);
-    CHECK(plib_os_remove_file(path) && plib_os_get_write_time(path) == PLIB_OS_NO_TIME);
+    CHECK(!plib_os_make_folder(path)); /* a file is in the way */
+
+    /* Another size is another version, even when both writes get the same time. */
+    const plib_os_stamp_t stamp = plib_os_get_stamp(path);
+
+    CHECK(stamp.size == 3 && plib_os_is_same_stamp(stamp, plib_os_get_stamp(path)));
+    CHECK(plib_os_write_file(path, "abcd", 4) == PLIB_OK && !plib_os_is_same_stamp(stamp, plib_os_get_stamp(path)));
+    CHECK(plib_os_remove_file(path) && plib_os_get_stamp(path).write_time == PLIB_OS_NO_TIME);
 }
 
 /* ========================================================================== */
