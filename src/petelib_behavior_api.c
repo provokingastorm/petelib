@@ -6,15 +6,20 @@
 #include <stdio.h>
 
 #include "petelib_behavior_api.h"
+#include "petelib_behavior_internal.h"
 #include "petelib_internal.h"
+#include "petelib_os.h"
 
 #define MESSAGE_SIZE 160
+#define MAX_FILE_SIZE (1024 * 1024)
 
 struct plib_behavior_graph_s
 {
     const plib_core_api_t *core;
     plib_behavior_tree_t tree;
     char names[PLIB_BEHAVIOR_MAX_NODES][PLIB_BEHAVIOR_MAX_NAME]; /**< the caller's may vanish in a reload */
+    char path[PLIB_OS_MAX_PATH];                                  /**< empty when it isn't from a file */
+    plib_os_stamp_t stamp;
 };
 
 struct plib_behavior_profile_s
@@ -28,6 +33,7 @@ struct plib_behavior_agent_s
     const plib_core_api_t *core;
     const plib_behavior_graph_t *graph;
     plib_behavior_actor_t actor;
+    uint64_t *random_stream;
 };
 
 /* ========================================================================== */
@@ -334,7 +340,7 @@ static void actor_set_context(plib_behavior_agent_t *const agent, void *const co
 
 static plib_behavior_status_t actor_tick(plib_behavior_agent_t *const agent, const float delta_seconds)
 {
-    return (agent != NULL) ? plib_behavior_actor_tick(&agent->actor, delta_seconds) : PLIB_BEHAVIOR_STATUS_FAILED;
+    return (agent != NULL) ? plib_behavior_actor_tick_random(&agent->actor, delta_seconds, agent->random_stream) : PLIB_BEHAVIOR_STATUS_FAILED;
 }
 
 static void actor_stop(plib_behavior_agent_t *const agent)
@@ -457,6 +463,116 @@ static plib_result_t actor_get_node_view(const plib_behavior_agent_t *const agen
     return PLIB_OK;
 }
 
+/* ========================================================================== */
+/* Trees in files                                                             */
+/* ========================================================================== */
+
+static plib_result_t tree_load(const plib_core_api_t *const core, const char *const path, const plib_behavior_text_config_t *const config, plib_behavior_graph_t **const out_tree)
+{
+    void *text = NULL;
+    size_t size = 0;
+
+    if (out_tree != NULL)
+    {
+        *out_tree = NULL;
+    }
+
+    if (core == NULL || path == NULL || out_tree == NULL || strlen(path) >= PLIB_OS_MAX_PATH)
+    {
+        return plib_internal_bad_call(core, PLIB_BEHAVIOR_API_NAME, "tree_load: a pointer is NULL or the path is too long");
+    }
+
+    /* Before reading: a change right after it is then noticed. */
+    const plib_os_stamp_t stamp = plib_os_get_stamp(path);
+    plib_result_t result = plib_os_read_file(core, PLIB_BEHAVIOR_API_NAME, path, MAX_FILE_SIZE, &text, &size);
+
+    if (result != PLIB_OK)
+    {
+        char message[MESSAGE_SIZE];
+
+        snprintf(message, sizeof(message), "%s: %s", path, plib_result_get_text(result));
+        core->log(PLIB_LOG_ERROR, PLIB_BEHAVIOR_API_NAME, message);
+        return result;
+    }
+
+    result = plib_behavior_parse(core, (const char *)text, size, path, config, out_tree);
+    core->release(text);
+
+    if (result == PLIB_OK)
+    {
+        memcpy((*out_tree)->path, path, strlen(path) + 1);
+
+        (*out_tree)->stamp = stamp;
+    }
+
+    return result;
+}
+
+static bool tree_has_changed(plib_behavior_graph_t *const graph)
+{
+    if (graph == NULL || graph->path[0] == '\0')
+    {
+        return false;
+    }
+
+    const plib_os_stamp_t stamp = plib_os_get_stamp(graph->path);
+
+    /* Some editors delete the file before they write the new one. */
+    if (stamp.write_time == PLIB_OS_NO_TIME || plib_os_is_same_stamp(stamp, graph->stamp))
+    {
+        return false;
+    }
+
+    graph->stamp = stamp;
+    return true;
+}
+
+static int32_t tree_find_node(const plib_behavior_graph_t *const graph, const char *const name)
+{
+    for (int32_t node = 0; graph != NULL && name != NULL && node < graph->tree.node_count; ++node)
+    {
+        const char *const node_name = graph->tree.nodes[node].config.name;
+
+        if (node_name != NULL && strcmp(node_name, name) == 0)
+        {
+            return node;
+        }
+    }
+
+    return PLIB_BEHAVIOR_INVALID_NODE;
+}
+
+static plib_result_t actor_set_tree(plib_behavior_agent_t *const agent, const plib_behavior_graph_t *const graph, const plib_behavior_profile_t *const profile)
+{
+    if (agent == NULL || graph == NULL)
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    plib_behavior_actor_t *const actor = &agent->actor;
+    float stimuli[PLIB_BEHAVIOR_MAX_STIMULI];
+
+    plib_behavior_actor_stop(actor);
+    memcpy(stimuli, actor->stimulus_remaining_seconds, sizeof(stimuli));
+
+    const unsigned int tags = actor->active_tags;
+
+    plib_behavior_actor_init(actor, &graph->tree, (profile != NULL) ? &profile->style : NULL, actor->context);
+    memcpy(actor->stimulus_remaining_seconds, stimuli, sizeof(stimuli));
+
+    actor->active_tags = tags;
+    agent->graph = graph;
+    return PLIB_OK;
+}
+
+static void actor_set_random(plib_behavior_agent_t *const agent, uint64_t *const stream)
+{
+    if (agent != NULL)
+    {
+        agent->random_stream = stream;
+    }
+}
+
 static const plib_behavior_api_t behavior_api = {
     .struct_size = sizeof(plib_behavior_api_t),
     .tree_create = tree_create,
@@ -486,6 +602,12 @@ static const plib_behavior_api_t behavior_api = {
     .tree_get_node = tree_get_node,
     .actor_get_tree = actor_get_tree,
     .actor_get_node_view = actor_get_node_view,
+    .tree_load = tree_load,
+    .tree_parse = plib_behavior_parse,
+    .tree_has_changed = tree_has_changed,
+    .tree_find_node = tree_find_node,
+    .actor_set_tree = actor_set_tree,
+    .actor_set_random = actor_set_random,
 };
 
 PLIB_INTERNAL_DEFINE_PLUGIN(behavior, BEHAVIOR, behavior_api, NULL, 0)

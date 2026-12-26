@@ -19,6 +19,9 @@ The first version with a promise: what works with 1.0 keeps working in every lat
 - **Navigation 2:** clear results, partial paths and no limit of 8,192 cells.
 - **Tools:** a live view of behavior trees and a profiler, on screen or as a trace file.
 - **Messages** between plugins, and panels of any size from Aseprite slices.
+- **Characters:** paths with costs, crowds that walk around each other, and behavior trees
+  in text files that load again while the game runs.
+- **Record and replay** of input, and texts in several languages with plural forms.
 - **`find_package(petelib)`,** a [manual](docs/manual.md), and a complete example game.
 
 ### Corrected

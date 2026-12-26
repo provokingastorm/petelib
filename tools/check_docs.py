@@ -21,7 +21,7 @@ MANUAL = ROOT / "docs" / "manual.md"
 DOCUMENTS = ["README.md", "CHANGELOG.md", "SECURITY.md", "THIRD_PARTY_NOTICES.md", "docs/manual.md", "docs/interface-rules.md",
              "docs/compatibility.md", "docs/releasing.md", "docs/licensing.md"]
 NOT_IN_PACKAGE = {"docs/releasing.md", "docs/licensing.md"}
-PRIVATE_HEADERS = {"petelib_internal.h", "petelib_os.h"}
+PRIVATE_HEADERS = {"petelib_internal.h", "petelib_os.h", "petelib_behavior_internal.h"}
 BLOCK = re.compile(r"(<!-- code: ([^#\s]+)(?:#([^>]+?))? -->\n)```(\w*)\n(.*?)```\n", re.S)
 
 

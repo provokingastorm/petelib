@@ -48,11 +48,13 @@ add_library(petelib STATIC
     src/petelib_audio_api.c
     src/petelib_behavior.c
     src/petelib_behavior_api.c
+    src/petelib_behavior_text.c
     src/petelib_builtin.c
     src/petelib_console.c
     src/petelib_console_api.c
     src/petelib_core.c
     src/petelib_crash_api.c
+    src/petelib_crowd_api.c
     src/petelib_devtools.c
     src/petelib_devtools_api.c
     src/petelib_game_module.c
@@ -70,10 +72,12 @@ add_library(petelib STATIC
     src/petelib_packet.c
     src/petelib_plugin.c
     src/petelib_profiler_api.c
+    src/petelib_replay_api.c
     src/petelib_save_api.c
     src/petelib_settings_api.c
     src/petelib_synth.c
     src/petelib_synth_api.c
+    src/petelib_text_api.c
     src/petelib_ui.c
     src/petelib_ui_api.c
     src/petelib.h
@@ -83,11 +87,13 @@ add_library(petelib STATIC
     src/petelib_audio_api.h
     src/petelib_behavior.h
     src/petelib_behavior_api.h
+    src/petelib_behavior_internal.h
     src/petelib_builtin.h
     src/petelib_console.h
     src/petelib_console_api.h
     src/petelib_core.h
     src/petelib_crash_api.h
+    src/petelib_crowd_api.h
     src/petelib_devtools.h
     src/petelib_devtools_api.h
     src/petelib_game.h
@@ -107,10 +113,12 @@ add_library(petelib STATIC
     src/petelib_packet.h
     src/petelib_plugin.h
     src/petelib_profiler_api.h
+    src/petelib_replay_api.h
     src/petelib_save_api.h
     src/petelib_settings_api.h
     src/petelib_synth.h
     src/petelib_synth_api.h
+    src/petelib_text_api.h
     src/petelib_ui.h
     src/petelib_version.h
     src/petelib_ui_api.h
@@ -126,11 +134,13 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_audio_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior_internal.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_builtin.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_core.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_crash_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_crowd_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game.h"
@@ -150,10 +160,12 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_packet.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_profiler_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_replay_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_save_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_settings_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_text_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_version.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui_api.h"
@@ -427,6 +439,10 @@ if (PETELIB_BUILD_TESTS)
     petelib_add_test(messages)
     petelib_add_test(profiler)
     petelib_add_test(viewers)
+    petelib_add_test(crowd)
+    petelib_add_test(replay)
+    petelib_add_test(behavior_text)
+    petelib_add_test(text)
 
     if (PETELIB_HOT_RELOAD)
     # Hot reload: builds of one plugin that the test swaps while it runs.
@@ -519,6 +535,8 @@ if (PETELIB_BUILD_TESTS)
         src/petelib_console_api.c src/petelib_net_api.c src/petelib_os.c
         src/petelib_jobs_api.c src/petelib_save_api.c src/petelib_settings_api.c
         src/petelib_crash_api.c src/petelib_messages_api.c src/petelib_profiler_api.c
+        src/petelib_crowd_api.c src/petelib_replay_api.c src/petelib_text_api.c
+        src/petelib_behavior_text.c
         tests/no_raylib_headers.c)
     target_include_directories(petelib_no_raylib_check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     petelib_set_test_flags(petelib_no_raylib_check)

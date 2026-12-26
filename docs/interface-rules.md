@@ -5,8 +5,8 @@ Every module follows these rules through its function table.
 
 | Plugin | Header | What it does |
 |---|---|---|
-| `plib.navigation` | `petelib_navigation.h` | Paths on a grid |
-| `plib.behavior` | `petelib_behavior_api.h` | Behavior trees |
+| `plib.navigation` | `petelib_navigation.h` | Paths on a grid, with costs |
+| `plib.behavior` | `petelib_behavior_api.h` | Behavior trees, also from text files |
 | `plib.input` | `petelib_input_api.h` | One virtual pad per player, rebinding |
 | `plib.console` | `petelib_console_api.h` | The in-game console |
 | `plib.aseprite` | `petelib_aseprite_api.h` | Reads Aseprite files, without a window |
@@ -23,6 +23,9 @@ Every module follows these rules through its function table.
 | `plib.crash` | `petelib_crash_api.h` | Writes a report when the game crashes |
 | `plib.messages` | `petelib_messages_api.h` | Messages between plugins that don't know each other |
 | `plib.profiler` | `petelib_profiler_api.h` | Measures where a frame's time goes |
+| `plib.crowd` | `petelib_crowd_api.h` | Characters that walk around each other |
+| `plib.replay` | `petelib_replay_api.h` | Records input and plays it again |
+| `plib.text` | `petelib_text_api.h` | The game's texts in several languages |
 | `plib.devtools` | `petelib_devtools_api.h` | Behavior tree viewer, profile, screenshots; left out with `PETELIB_NO_DEVTOOLS` |
 | `game` | `petelib_game.h` | Your game |
 

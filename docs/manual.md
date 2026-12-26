@@ -394,6 +394,85 @@ Players can change their keys: `detect_binding` waits for the next key,
 `format_binding` makes a text for the settings file, and `describe_binding` one to show.
 Call `pad_poll` once per frame and `pad_end_step` after each simulation step.
 
+### Record and replay
+
+`petelib_replay_api.h` records what the players press, to play the same game again: for bug
+reports, automatic tests and demos.
+
+<!-- code: tests/test_manual.c#replay record -->
+```c
+const plib_replay_api_t *const replays = plib_replay_get_api();
+const plib_replay_config_t config = { .struct_size = sizeof(config), .kind = "my_game", .version = 1, .pad_count = 1, .seed = 1234 };
+plib_replay_t *replay = NULL;
+
+replays->create(core, &config, &replay);
+
+/* Every step, after pad_poll: */
+plib_replay_step_t step = { .struct_size = sizeof(step), .delta_seconds = delta_seconds };
+
+step.samples[0].struct_size = sizeof(step.samples[0]);
+input->pad_get_sample(pad, &step.samples[0]);
+step.check = replays->hash(&world, sizeof(world), 0);
+replays->add_step(replay, &step);
+update_world(&world, pad, step.delta_seconds);
+
+/* At the end: */
+replays->save(replay, "last_round.replay");
+replays->destroy(replay);
+```
+
+<!-- code: tests/test_manual.c#replay play -->
+```c
+if (replays->load(core, "last_round.replay", "my_game", 1, &replay) == PLIB_OK)
+{
+    start_world(&world, 1234); /* the seed is in get_info */
+
+    for (int32_t index = 0; replays->get_step(replay, index, &step) == PLIB_OK; ++index)
+    {
+        is_same = is_same && step.check == replays->hash(&world, sizeof(world), 0);
+        input->pad_apply(pad, &step.samples[0]); /* instead of pad_poll */
+        update_world(&world, pad, step.delta_seconds);
+    }
+}
+```
+
+This works when the game depends on nothing but the input and the seed. So take random
+numbers from streams (`random_u32` in the core, `actor_set_random` for behavior trees), and
+don't let the clock or a loading file decide anything. `check` finds the first step where
+the game went another way.
+
+### Translated text
+
+`petelib_text_api.h` reads one text file per language:
+
+```text
+# de.txt
+menu.play = Spielen
+stars.one = {count} Stern
+stars.other = {count} Sterne
+```
+
+<!-- code: tests/test_manual.c#text -->
+```c
+const plib_text_api_t *const texts = plib_text_get_api();
+const plib_text_argument_t count = { .name = "count", .number = stars };
+plib_text_t *all = NULL;
+char line[64] = "";
+
+if (texts->create(core, &all) == PLIB_OK)
+{
+    texts->load(all, "en", "en.txt"); /* the first one fills in what the others lack */
+    texts->load(all, "de", "de.txt");
+    texts->set_language(all, "de-AT"); /* finds "de" */
+    texts->format(texts->get_plural(all, "stars", stars), &count, 1, line, sizeof(line));
+}
+```
+
+`get_missing` lists what a translator still has to do, and `reload_changed` shows new texts
+while the game runs. raylib's own font has only Latin letters: for other scripts, give the
+list from `get_codepoints` to `LoadFontEx`. raylib can't join or reorder letters, as Arabic,
+Hebrew and Hindi need.
+
 ### Console
 
 `petelib_console_api.h` is a command line in the game. The key left of 1 opens it.
@@ -450,6 +529,7 @@ if (navigation->grid_create(core, &config, &grid) == PLIB_OK)
         navigation->grid_set_blocked(grid, 8, z, true); /* a wall with a way around it */
     }
 
+    navigation->grid_set_cost(grid, 3, 1, 5.0f); /* mud: like crossing five cells */
     navigation->grid_build_regions(grid);
 
     if (navigation->find_path(grid, from, to, &path) == PLIB_OK)
@@ -460,7 +540,32 @@ if (navigation->grid_create(core, &config, &grid) == PLIB_OK)
 ```
 
 Call `grid_build_regions` after you change blocked cells: it makes impossible goals fail at
-once.
+once. `grid_set_cost` makes mud, water or danger expensive: paths then go around it when
+that is cheaper.
+
+### Crowds
+
+A path leads around walls, and `petelib_crowd_api.h` leads characters around each other.
+
+<!-- code: tests/test_manual.c#crowd -->
+```c
+const plib_crowd_api_t *const crowd_api = plib_crowd_get_api();
+const plib_crowd_config_t config = { .struct_size = sizeof(config), .max_agents = 100 }; /* .grid for walls */
+const plib_crowd_agent_config_t guard_config = { .struct_size = sizeof(guard_config), .position = { 2.0f, 2.0f }, .radius = 0.4f, .max_speed = 3.0f, .acceleration = 20.0f };
+plib_crowd_agent_view_t view = { .struct_size = sizeof(view) };
+plib_crowd_t *crowd = NULL;
+plib_crowd_agent_t guard = PLIB_CROWD_NONE;
+
+if (crowd_api->create(core, &config, &crowd) == PLIB_OK && crowd_api->add_agent(crowd, &guard_config, &guard) == PLIB_OK)
+{
+    crowd_api->set_goal(crowd, guard, (plib_vec2_t){ 9.0f, 2.0f }); /* the next point of the path */
+    crowd_api->update(crowd, delta_seconds);                         /* once per step */
+    crowd_api->get_agent(crowd, guard, &view);                       /* draw it at view.position */
+}
+```
+
+For the player, add an agent with a `max_speed` of 0, and call `set_position` every step:
+the others walk around the player and never push them.
 
 ### Behavior trees
 
@@ -521,6 +626,55 @@ behavior->actor_tick(actor, 0.1f); /* every simulation step */
 To see what a character is doing and why, call `draw_behavior` from
 `petelib_devtools_api.h` while you draw. It shows the whole tree: what is active, what waits
 for its cooldown, and what the character's style, tags or stimuli rule out.
+
+A tree can also come from a text file, so you can change it without building the game
+again:
+
+```text
+priority
+    impulse panic target=flee stimuli=grenade
+    action chase cooldown=2.5
+    random idle
+        action patrol weight=3
+        action rest limit=4
+
+action flee
+```
+
+One node per line; what is further in belongs to the line above. The header describes all
+the words. A name connects a node with its functions:
+
+<!-- code: tests/test_manual.c#behavior file -->
+```c
+static const plib_behavior_binding_t bindings[] = { { .name = "chase", .relevance = sees_player, .update = chase }, { .name = "patrol", .update = patrol } };
+static const char *const tag_names[] = { "awake" };
+const plib_behavior_text_config_t config = { .struct_size = sizeof(config), .bindings = bindings, .binding_count = 2, .tag_names = tag_names, .tag_count = 1 };
+const plib_behavior_api_t *const behavior = plib_behavior_get_api();
+plib_behavior_graph_t *tree = NULL;
+plib_behavior_agent_t *actor = NULL;
+
+if (behavior->tree_load(core, "guard.tree", &config, &tree) == PLIB_OK) /* a mistake is in the log, with its line */
+{
+    behavior->actor_create(core, tree, NULL, &guard, &actor);
+    behavior->actor_set_tags(actor, 1u << 0); /* awake */
+    behavior->actor_tick(actor, 0.1f);
+}
+```
+
+While you develop, load the file again when it changes:
+
+<!-- code: tests/test_manual.c#behavior file reload -->
+```c
+plib_behavior_graph_t *newer = NULL;
+
+/* A few times per second, while you develop: */
+if (behavior->tree_has_changed(tree) && behavior->tree_load(core, "guard.tree", &config, &newer) == PLIB_OK)
+{
+    behavior->actor_set_tree(actor, newer, NULL); /* for every actor */
+    behavior->tree_destroy(tree);
+    tree = newer;
+}
+```
 
 ### Network
 

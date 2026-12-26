@@ -12,6 +12,7 @@
   "petelib_console_api.h",
   "petelib_core.h",
   "petelib_crash_api.h",
+  "petelib_crowd_api.h",
   "petelib_devtools.h",
   "petelib_devtools_api.h",
   "petelib_game.h",
@@ -29,10 +30,12 @@
   "petelib_packet.h",
   "petelib_plugin.h",
   "petelib_profiler_api.h",
+  "petelib_replay_api.h",
   "petelib_save_api.h",
   "petelib_settings_api.h",
   "petelib_synth.h",
   "petelib_synth_api.h",
+  "petelib_text_api.h",
   "petelib_ui.h",
   "petelib_ui_api.h",
   "petelib_version.h"
@@ -167,6 +170,18 @@
   "PLIB_CRASH_API_MAJOR": [
    "1"
   ],
+  "PLIB_CROWD_API_NAME": [
+   "\"plib.crowd\""
+  ],
+  "PLIB_CROWD_API_MAJOR": [
+   "1"
+  ],
+  "PLIB_CROWD_MAX_AGENTS": [
+   "65535"
+  ],
+  "PLIB_CROWD_NONE": [
+   "0u"
+  ],
   "PLIB_DEVTOOLS_API_NAME": [
    "\"plib.devtools\""
   ],
@@ -260,6 +275,9 @@
   "PLIB_NAVIGATION_API_MAJOR": [
    "2"
   ],
+  "PLIB_NAVIGATION_MAX_COST": [
+   "1000.0f"
+  ],
   "PLIB_NAVIGATION_PLUGIN_NAME": [
    "\"navigation\""
   ],
@@ -339,6 +357,18 @@
   "PLIB_PROFILER_MAX_DEPTH": [
    "32"
   ],
+  "PLIB_REPLAY_API_NAME": [
+   "\"plib.replay\""
+  ],
+  "PLIB_REPLAY_API_MAJOR": [
+   "1"
+  ],
+  "PLIB_REPLAY_MAX_PADS": [
+   "4"
+  ],
+  "PLIB_REPLAY_MAX_EXTRA": [
+   "1024"
+  ],
   "PLIB_SAVE_API_NAME": [
    "\"plib.save\""
   ],
@@ -374,6 +404,21 @@
   ],
   "PLIB_SYNTH_MAX_ARP_STEPS": [
    "6"
+  ],
+  "PLIB_TEXT_API_NAME": [
+   "\"plib.text\""
+  ],
+  "PLIB_TEXT_API_MAJOR": [
+   "1"
+  ],
+  "PLIB_TEXT_MAX_LANGUAGES": [
+   "64"
+  ],
+  "PLIB_TEXT_MAX_CODE": [
+   "16"
+  ],
+  "PLIB_TEXT_MAX_KEY": [
+   "64"
   ],
   "PLIB_UI_API_NAME": [
    "\"plib.ui\""
@@ -817,6 +862,15 @@
    "float seconds_since_run",
    "float cooldown_seconds_left"
   ],
+  "plib_behavior_text_config_t": [
+   "uint32_t struct_size",
+   "const plib_behavior_binding_t*bindings",
+   "int32_t binding_count",
+   "const char*const*tag_names",
+   "int32_t tag_count",
+   "const char*const*stimulus_names",
+   "int32_t stimulus_count"
+  ],
   "plib_behavior_api_t": [
    "uint32_t struct_size",
    "plib_result_t(*tree_create)(const plib_core_api_t*core,plib_behavior_graph_t**out_tree)",
@@ -845,7 +899,13 @@
    "int32_t(*tree_get_root)(const plib_behavior_graph_t*tree)",
    "plib_result_t(*tree_get_node)(const plib_behavior_graph_t*tree,int32_t node,plib_behavior_node_info_t*out_info)",
    "const plib_behavior_graph_t*(*actor_get_tree)(const plib_behavior_agent_t*actor)",
-   "plib_result_t(*actor_get_node_view)(const plib_behavior_agent_t*actor,int32_t node,plib_behavior_node_view_t*out_view)"
+   "plib_result_t(*actor_get_node_view)(const plib_behavior_agent_t*actor,int32_t node,plib_behavior_node_view_t*out_view)",
+   "plib_result_t(*tree_load)(const plib_core_api_t*core,const char*path,const plib_behavior_text_config_t*config,plib_behavior_graph_t**out_tree)",
+   "plib_result_t(*tree_parse)(const plib_core_api_t*core,const char*text,size_t size,const char*name,const plib_behavior_text_config_t*config,plib_behavior_graph_t**out_tree)",
+   "bool(*tree_has_changed)(plib_behavior_graph_t*tree)",
+   "int32_t(*tree_find_node)(const plib_behavior_graph_t*tree,const char*name)",
+   "plib_result_t(*actor_set_tree)(plib_behavior_agent_t*actor,const plib_behavior_graph_t*tree,const plib_behavior_profile_t*style)",
+   "void(*actor_set_random)(plib_behavior_agent_t*actor,uint64_t*stream)"
   ],
   "plib_console_command_t": [
    "char name[PLIB_CONSOLE_MAX_NAME]",
@@ -930,6 +990,38 @@
    "void(*uninstall)(void)",
    "void(*set_note)(const char*note)",
    "plib_result_t(*write_report)(const char*reason,char*out_path,size_t capacity)"
+  ],
+  "plib_crowd_config_t": [
+   "uint32_t struct_size",
+   "int32_t max_agents",
+   "float look_ahead_seconds",
+   "const struct plib_navigation_grid_s*grid"
+  ],
+  "plib_crowd_agent_config_t": [
+   "uint32_t struct_size",
+   "plib_vec2_t position",
+   "float radius",
+   "float max_speed",
+   "float acceleration"
+  ],
+  "plib_crowd_agent_view_t": [
+   "uint32_t struct_size",
+   "plib_vec2_t position",
+   "plib_vec2_t velocity",
+   "bool is_at_goal"
+  ],
+  "plib_crowd_api_t": [
+   "uint32_t struct_size",
+   "plib_result_t(*create)(const plib_core_api_t*core,const plib_crowd_config_t*config,plib_crowd_t**out_crowd)",
+   "void(*destroy)(plib_crowd_t*crowd)",
+   "plib_result_t(*add_agent)(plib_crowd_t*crowd,const plib_crowd_agent_config_t*config,plib_crowd_agent_t*out_agent)",
+   "plib_result_t(*remove_agent)(plib_crowd_t*crowd,plib_crowd_agent_t agent)",
+   "plib_result_t(*set_goal)(plib_crowd_t*crowd,plib_crowd_agent_t agent,plib_vec2_t goal)",
+   "plib_result_t(*set_velocity)(plib_crowd_t*crowd,plib_crowd_agent_t agent,plib_vec2_t wanted_velocity)",
+   "plib_result_t(*set_position)(plib_crowd_t*crowd,plib_crowd_agent_t agent,plib_vec2_t position,plib_vec2_t velocity)",
+   "plib_result_t(*update)(plib_crowd_t*crowd,float delta_seconds)",
+   "plib_result_t(*get_agent)(const plib_crowd_t*crowd,plib_crowd_agent_t agent,plib_crowd_agent_view_t*out_view)",
+   "int32_t(*get_agent_count)(const plib_crowd_t*crowd)"
   ],
   "plib_devtools_args_t": [
    "plib_devtools_mode_t mode",
@@ -1082,7 +1174,8 @@
    "plib_result_t(*format_binding)(const plib_input_binding_t*binding,char*out_text,size_t capacity)",
    "plib_result_t(*parse_binding)(const char*text,plib_input_binding_t*out_binding)",
    "plib_result_t(*describe_binding)(const plib_input_binding_t*binding,char*out_text,size_t capacity)",
-   "plib_result_t(*get_pointer)(plib_input_pointer_t*out_pointer)"
+   "plib_result_t(*get_pointer)(plib_input_pointer_t*out_pointer)",
+   "plib_result_t(*pad_get_sample)(const plib_input_pad_t*pad,plib_input_sample_t*out_sample)"
   ],
   "plib_jobs_config_t": [
    "uint32_t struct_size",
@@ -1148,7 +1241,9 @@
    "plib_result_t(*find_nearest_walkable)(const plib_navigation_grid_t*grid,plib_vec3_t point,float max_radius,plib_vec3_t*out_point)",
    "bool(*is_line_walkable)(const plib_navigation_grid_t*grid,plib_vec3_t from,plib_vec3_t to)",
    "plib_result_t(*find_path)(plib_navigation_grid_t*grid,plib_vec3_t from,plib_vec3_t to,plib_navigation_path_t*out_path)",
-   "int32_t(*get_last_expansions)(const plib_navigation_grid_t*grid)"
+   "int32_t(*get_last_expansions)(const plib_navigation_grid_t*grid)",
+   "plib_result_t(*grid_set_cost)(plib_navigation_grid_t*grid,int32_t x,int32_t z,float cost)",
+   "float(*get_cost)(const plib_navigation_grid_t*grid,float x,float z)"
   ],
   "plib_nav_grid_t": [
    "void*implementation"
@@ -1329,6 +1424,42 @@
    "plib_result_t(*get_zone)(const plib_profiler_t*profiler,int32_t zone,plib_profiler_zone_t*out_zone)",
    "plib_result_t(*write_trace)(plib_profiler_t*profiler,const char*path)"
   ],
+  "plib_replay_config_t": [
+   "uint32_t struct_size",
+   "const char*kind",
+   "uint32_t version",
+   "int32_t pad_count",
+   "int32_t extra_size",
+   "uint64_t seed",
+   "int32_t max_steps"
+  ],
+  "plib_replay_step_t": [
+   "uint32_t struct_size",
+   "float delta_seconds",
+   "uint32_t check",
+   "plib_input_sample_t samples[PLIB_REPLAY_MAX_PADS]",
+   "const void*extra"
+  ],
+  "plib_replay_info_t": [
+   "uint32_t struct_size",
+   "uint32_t version",
+   "int32_t pad_count",
+   "int32_t extra_size",
+   "uint64_t seed",
+   "int32_t step_count",
+   "double seconds"
+  ],
+  "plib_replay_api_t": [
+   "uint32_t struct_size",
+   "plib_result_t(*create)(const plib_core_api_t*core,const plib_replay_config_t*config,plib_replay_t**out_replay)",
+   "void(*destroy)(plib_replay_t*replay)",
+   "plib_result_t(*add_step)(plib_replay_t*replay,const plib_replay_step_t*step)",
+   "plib_result_t(*get_step)(const plib_replay_t*replay,int32_t index,plib_replay_step_t*out_step)",
+   "plib_result_t(*get_info)(const plib_replay_t*replay,plib_replay_info_t*out_info)",
+   "plib_result_t(*save)(const plib_replay_t*replay,const char*path)",
+   "plib_result_t(*load)(const plib_core_api_t*core,const char*path,const char*kind,uint32_t version,plib_replay_t**out_replay)",
+   "uint32_t(*hash)(const void*data,size_t size,uint32_t start)"
+  ],
   "plib_save_write_t": [
    "uint32_t struct_size",
    "const char*path",
@@ -1413,6 +1544,31 @@
    "plib_result_t(*render_voice)(float*samples,int32_t sample_count,const plib_synth_render_t*render)",
    "float(*get_noise)(uint32_t*noise)",
    "plib_result_t(*convert_to_16_bit)(const float*samples,int32_t sample_count,int16_t*out_samples)"
+  ],
+  "plib_text_argument_t": [
+   "const char*name",
+   "const char*text",
+   "int64_t number"
+  ],
+  "plib_text_api_t": [
+   "uint32_t struct_size",
+   "plib_result_t(*create)(const plib_core_api_t*core,plib_text_t**out_texts)",
+   "void(*destroy)(plib_text_t*texts)",
+   "plib_result_t(*load)(plib_text_t*texts,const char*language,const char*path)",
+   "plib_result_t(*load_memory)(plib_text_t*texts,const char*language,const char*data,size_t size)",
+   "int32_t(*reload_changed)(plib_text_t*texts)",
+   "plib_result_t(*set_language)(plib_text_t*texts,const char*language)",
+   "const char*(*get_language)(const plib_text_t*texts)",
+   "int32_t(*get_language_count)(const plib_text_t*texts)",
+   "const char*(*get_language_code)(const plib_text_t*texts,int32_t index)",
+   "const char*(*get)(const plib_text_t*texts,const char*key)",
+   "const char*(*get_plural)(const plib_text_t*texts,const char*key,int64_t count)",
+   "const char*(*find)(const plib_text_t*texts,const char*language,const char*key)",
+   "const char*(*get_missing)(const plib_text_t*texts,const char*language,int32_t index)",
+   "plib_result_t(*format)(const char*text,const plib_text_argument_t*arguments,int32_t argument_count,char*out_text,size_t capacity)",
+   "plib_result_t(*get_codepoints)(const plib_text_t*texts,const char*language,int32_t*out_codepoints,int32_t capacity,int32_t*out_count)",
+   "plib_result_t(*get_system_language)(char*out_language,size_t capacity)",
+   "uint32_t(*get_change_count)(const plib_text_t*texts)"
   ],
   "plib_ui_text_t": [
    "uint32_t struct_size",
@@ -1509,6 +1665,8 @@
   "plib_core_withdraw_api": "plib_result_t plib_core_withdraw_api(const char*name)",
   "plib_crash_get_api": "const plib_crash_api_t*plib_crash_get_api(void)",
   "plib_crash_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_crash_get_plugin_desc(void)",
+  "plib_crowd_get_api": "const plib_crowd_api_t*plib_crowd_get_api(void)",
+  "plib_crowd_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_crowd_get_plugin_desc(void)",
   "plib_devtools_parse_args": "void plib_devtools_parse_args(int argc,char*const argv[],const char*target_option,char*folder,size_t folder_size,plib_devtools_args_t*out)",
   "plib_devtools_save_png": "bool plib_devtools_save_png(Image image,const char*directory,const char*name,bool flip_vertical)",
   "plib_devtools_get_api": "const plib_devtools_api_t*plib_devtools_get_api(void)",
@@ -1613,6 +1771,8 @@
   "plib_plugin_get_error": "const char*plib_plugin_get_error(const plib_plugin_registry_t*registry)",
   "plib_profiler_get_api": "const plib_profiler_api_t*plib_profiler_get_api(void)",
   "plib_profiler_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_profiler_get_plugin_desc(void)",
+  "plib_replay_get_api": "const plib_replay_api_t*plib_replay_get_api(void)",
+  "plib_replay_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_replay_get_plugin_desc(void)",
   "plib_save_get_api": "const plib_save_api_t*plib_save_get_api(void)",
   "plib_save_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_save_get_plugin_desc(void)",
   "plib_settings_get_api": "const plib_settings_api_t*plib_settings_get_api(void)",
@@ -1626,6 +1786,8 @@
   "plib_synth_make_wave": "Wave plib_synth_make_wave(const float*buffer,int sample_count,int sample_rate)",
   "plib_synth_get_api": "const plib_synth_api_t*plib_synth_get_api(void)",
   "plib_synth_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_synth_get_plugin_desc(void)",
+  "plib_text_get_api": "const plib_text_api_t*plib_text_get_api(void)",
+  "plib_text_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_text_get_plugin_desc(void)",
   "plib_draw_text_shadowed": "void plib_draw_text_shadowed(const char*text,int x,int y,int font_size,Color color,int shadow_offset,Color shadow_color)",
   "plib_draw_text_centered": "void plib_draw_text_centered(const char*text,int center_x,int y,int font_size,Color color,int shadow_offset,Color shadow_color)",
   "plib_draw_text_right_aligned": "void plib_draw_text_right_aligned(const char*text,int right_x,int y,int font_size,Color color,int shadow_offset,Color shadow_color)",
@@ -1649,6 +1811,8 @@
   "plib_behavior_agent_t": "typedef struct plib_behavior_agent_s plib_behavior_agent_t",
   "plib_console_t": "typedef struct plib_console_s plib_console_t",
   "plib_console_command_fn": "typedef void(*plib_console_command_fn)(plib_console_t*console,int argc,const char*const*argv,void*user)",
+  "plib_crowd_t": "typedef struct plib_crowd_s plib_crowd_t",
+  "plib_crowd_agent_t": "typedef uint32_t plib_crowd_agent_t",
   "plib_hot_module_entry_fn": "typedef const void*(*plib_hot_module_entry_fn)(void)",
   "plib_hot_module_accept_fn": "typedef bool(*plib_hot_module_accept_fn)(const void*api,void*user)",
   "plib_input_pad_t": "typedef struct plib_input_pad_s plib_input_pad_t",
@@ -1663,7 +1827,9 @@
   "plib_batch_send_fn": "typedef void(*plib_batch_send_fn)(const unsigned char*data,int size,void*user)",
   "plib_plugin_registry_t": "typedef struct plib_plugin_registry_s plib_plugin_registry_t",
   "plib_profiler_t": "typedef struct plib_profiler_s plib_profiler_t",
-  "plib_settings_t": "typedef struct plib_settings_s plib_settings_t"
+  "plib_replay_t": "typedef struct plib_replay_s plib_replay_t",
+  "plib_settings_t": "typedef struct plib_settings_s plib_settings_t",
+  "plib_text_t": "typedef struct plib_text_s plib_text_t"
  },
  "minors": {
   "PLIB_ASEPRITE_API": 1,
@@ -1671,20 +1837,23 @@
   "PLIB_SPRITE_API": 1,
   "PLIB_ASSETS_API": 0,
   "PLIB_AUDIO_API": 0,
-  "PLIB_BEHAVIOR_API": 1,
+  "PLIB_BEHAVIOR_API": 2,
   "PLIB_CONSOLE_API": 0,
   "PLIB_CRASH_API": 0,
+  "PLIB_CROWD_API": 0,
   "PLIB_DEVTOOLS_API": 1,
   "PLIB_GAME_API": 0,
-  "PLIB_INPUT_API": 1,
+  "PLIB_INPUT_API": 2,
   "PLIB_JOBS_API": 0,
   "PLIB_MESSAGES_API": 0,
-  "PLIB_NAVIGATION_API": 0,
+  "PLIB_NAVIGATION_API": 1,
   "PLIB_NET_API": 0,
   "PLIB_PROFILER_API": 0,
+  "PLIB_REPLAY_API": 0,
   "PLIB_SAVE_API": 0,
   "PLIB_SETTINGS_API": 0,
   "PLIB_SYNTH_API": 0,
+  "PLIB_TEXT_API": 0,
   "PLIB_UI_API": 0
  }
 }

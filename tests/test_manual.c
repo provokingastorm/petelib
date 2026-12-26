@@ -16,11 +16,15 @@
 #include "petelib_behavior_api.h"
 #include "petelib_console_api.h"
 #include "petelib_crash_api.h"
+#include "petelib_crowd_api.h"
 #include "petelib_devtools_api.h"
 #include "petelib_jobs_api.h"
 #include "petelib_messages_api.h"
 #include "petelib_net_api.h"
+#include "petelib_os.h"
 #include "petelib_profiler_api.h"
+#include "petelib_replay_api.h"
+#include "petelib_text_api.h"
 #include "petelib_save_api.h"
 #include "petelib_settings_api.h"
 #include "petelib_synth_api.h"
@@ -288,6 +292,7 @@ static void test_navigation(void)
             navigation->grid_set_blocked(grid, 8, z, true); /* a wall with a way around it */
         }
 
+        navigation->grid_set_cost(grid, 3, 1, 5.0f); /* mud: like crossing five cells */
         navigation->grid_build_regions(grid);
 
         if (navigation->find_path(grid, from, to, &path) == PLIB_OK)
@@ -299,6 +304,30 @@ static void test_navigation(void)
 
     CHECK(path.is_complete && path.count >= 2);
     navigation->grid_destroy(grid);
+}
+
+static void test_crowd(void)
+{
+    const float delta_seconds = 0.1f;
+
+    /* [crowd] */
+    const plib_crowd_api_t *const crowd_api = plib_crowd_get_api();
+    const plib_crowd_config_t config = { .struct_size = sizeof(config), .max_agents = 100 }; /* .grid for walls */
+    const plib_crowd_agent_config_t guard_config = { .struct_size = sizeof(guard_config), .position = { 2.0f, 2.0f }, .radius = 0.4f, .max_speed = 3.0f, .acceleration = 20.0f };
+    plib_crowd_agent_view_t view = { .struct_size = sizeof(view) };
+    plib_crowd_t *crowd = NULL;
+    plib_crowd_agent_t guard = PLIB_CROWD_NONE;
+
+    if (crowd_api->create(core, &config, &crowd) == PLIB_OK && crowd_api->add_agent(crowd, &guard_config, &guard) == PLIB_OK)
+    {
+        crowd_api->set_goal(crowd, guard, (plib_vec2_t){ 9.0f, 2.0f }); /* the next point of the path */
+        crowd_api->update(crowd, delta_seconds);                         /* once per step */
+        crowd_api->get_agent(crowd, guard, &view);                       /* draw it at view.position */
+    }
+    /* [/crowd] */
+
+    CHECK(view.position.x > 2.0f && !view.is_at_goal);
+    crowd_api->destroy(crowd);
 }
 
 /* [behavior] */
@@ -361,6 +390,153 @@ static void test_behavior(void)
     CHECK(behavior->actor_is_node_active(actor, chase_node));
     behavior->actor_destroy(actor);
     behavior->tree_destroy(tree);
+}
+
+static void test_behavior_file(void)
+{
+    static const char text[] = "priority\n    action chase\n    action patrol tags=awake\n";
+    guard_t guard = { false, 0.0f };
+
+    CHECK(plib_os_write_file("guard.tree", text, sizeof(text) - 1) == PLIB_OK);
+
+    /* [behavior file] */
+    static const plib_behavior_binding_t bindings[] = { { .name = "chase", .relevance = sees_player, .update = chase }, { .name = "patrol", .update = patrol } };
+    static const char *const tag_names[] = { "awake" };
+    const plib_behavior_text_config_t config = { .struct_size = sizeof(config), .bindings = bindings, .binding_count = 2, .tag_names = tag_names, .tag_count = 1 };
+    const plib_behavior_api_t *const behavior = plib_behavior_get_api();
+    plib_behavior_graph_t *tree = NULL;
+    plib_behavior_agent_t *actor = NULL;
+
+    if (behavior->tree_load(core, "guard.tree", &config, &tree) == PLIB_OK) /* a mistake is in the log, with its line */
+    {
+        behavior->actor_create(core, tree, NULL, &guard, &actor);
+        behavior->actor_set_tags(actor, 1u << 0); /* awake */
+        behavior->actor_tick(actor, 0.1f);
+    }
+    /* [/behavior file] */
+
+    CHECK(guard.walked > 0.0f);
+
+    /* [behavior file reload] */
+    plib_behavior_graph_t *newer = NULL;
+
+    /* A few times per second, while you develop: */
+    if (behavior->tree_has_changed(tree) && behavior->tree_load(core, "guard.tree", &config, &newer) == PLIB_OK)
+    {
+        behavior->actor_set_tree(actor, newer, NULL); /* for every actor */
+        behavior->tree_destroy(tree);
+        tree = newer;
+    }
+    /* [/behavior file reload] */
+
+    CHECK(tree != NULL && newer == NULL);
+    behavior->actor_destroy(actor);
+    behavior->tree_destroy(tree);
+    CHECK(remove("guard.tree") == 0);
+}
+
+typedef struct world_s
+{
+    uint64_t random;
+    float x;
+} world_t;
+
+static void start_world(world_t *const world, const uint64_t seed)
+{
+    memset(world, 0, sizeof(*world));
+
+    world->random = seed;
+}
+
+static void update_world(world_t *const world, const plib_input_pad_t *const pad, const float delta_seconds)
+{
+    world->x += plib_input_get_api()->get_move(pad).x * delta_seconds;
+}
+
+static void test_replay(void)
+{
+    const plib_input_api_t *const input = plib_input_get_api();
+    const plib_input_binding_t bindings[] = { { .keys = { KEY_D } } };
+    const plib_input_config_t pad_config = { .bindings = bindings, .button_count = 1, .left = PLIB_INPUT_NO_BUTTON, .right = 0, .up = PLIB_INPUT_NO_BUTTON, .down = PLIB_INPUT_NO_BUTTON };
+    const plib_input_sample_t held = { .struct_size = sizeof(held), .down = 1 };
+    const float delta_seconds = 0.1f;
+    plib_input_pad_t *pad = NULL;
+    world_t world;
+
+    start_world(&world, 1234);
+    CHECK(input->pad_create(core, &pad_config, &pad) == PLIB_OK);
+    input->pad_apply(pad, &held);
+
+    /* [replay record] */
+    const plib_replay_api_t *const replays = plib_replay_get_api();
+    const plib_replay_config_t config = { .struct_size = sizeof(config), .kind = "my_game", .version = 1, .pad_count = 1, .seed = 1234 };
+    plib_replay_t *replay = NULL;
+
+    replays->create(core, &config, &replay);
+
+    /* Every step, after pad_poll: */
+    plib_replay_step_t step = { .struct_size = sizeof(step), .delta_seconds = delta_seconds };
+
+    step.samples[0].struct_size = sizeof(step.samples[0]);
+    input->pad_get_sample(pad, &step.samples[0]);
+    step.check = replays->hash(&world, sizeof(world), 0);
+    replays->add_step(replay, &step);
+    update_world(&world, pad, step.delta_seconds);
+
+    /* At the end: */
+    replays->save(replay, "last_round.replay");
+    replays->destroy(replay);
+    /* [/replay record] */
+
+    const float recorded_x = world.x;
+    bool is_same = true;
+
+    /* [replay play] */
+    if (replays->load(core, "last_round.replay", "my_game", 1, &replay) == PLIB_OK)
+    {
+        start_world(&world, 1234); /* the seed is in get_info */
+
+        for (int32_t index = 0; replays->get_step(replay, index, &step) == PLIB_OK; ++index)
+        {
+            is_same = is_same && step.check == replays->hash(&world, sizeof(world), 0);
+            input->pad_apply(pad, &step.samples[0]); /* instead of pad_poll */
+            update_world(&world, pad, step.delta_seconds);
+        }
+    }
+    /* [/replay play] */
+
+    CHECK(is_same && world.x == recorded_x && world.x > 0.0f);
+    replays->destroy(replay);
+    input->pad_destroy(pad);
+    plib_save_get_api()->remove("last_round.replay");
+}
+
+static void test_text(void)
+{
+    static const char english[] = "menu.play = Play\nstars.one = {count} star\nstars.other = {count} stars\n";
+    static const char german[] = "menu.play = Spielen\nstars.one = {count} Stern\nstars.other = {count} Sterne\n";
+    const int32_t stars = 3;
+
+    CHECK(plib_os_write_file("en.txt", english, sizeof(english) - 1) == PLIB_OK && plib_os_write_file("de.txt", german, sizeof(german) - 1) == PLIB_OK);
+
+    /* [text] */
+    const plib_text_api_t *const texts = plib_text_get_api();
+    const plib_text_argument_t count = { .name = "count", .number = stars };
+    plib_text_t *all = NULL;
+    char line[64] = "";
+
+    if (texts->create(core, &all) == PLIB_OK)
+    {
+        texts->load(all, "en", "en.txt"); /* the first one fills in what the others lack */
+        texts->load(all, "de", "de.txt");
+        texts->set_language(all, "de-AT"); /* finds "de" */
+        texts->format(texts->get_plural(all, "stars", stars), &count, 1, line, sizeof(line));
+    }
+    /* [/text] */
+
+    CHECK(strcmp(line, "3 Sterne") == 0 && strcmp(texts->get(all, "menu.play"), "Spielen") == 0);
+    texts->destroy(all);
+    CHECK(remove("en.txt") == 0 && remove("de.txt") == 0);
 }
 
 static void test_net(void)
@@ -488,7 +664,11 @@ int main(void)
     test_assets();
     test_console();
     test_navigation();
+    test_crowd();
     test_behavior();
+    test_behavior_file();
+    test_replay();
+    test_text();
     test_net();
     test_messages();
     test_profiler();

@@ -17,6 +17,7 @@
 #define NAVIGATION_DIRECTIONS 8
 #define NAVIGATION_MAX_COORDINATE 1.0e9f /**< keeps float to int32_t conversions defined */
 #define NAVIGATION_LINE_STEP 0.4f        /**< of a cell */
+#define NAVIGATION_COST_STEP 0.25f       /**< of a cell, when costs are added up along a line */
 #define NAVIGATION_START_RINGS 3         /**< how far a blocked start is moved, in cells */
 #define NAVIGATION_GOAL_RINGS 5
 
@@ -32,6 +33,8 @@ struct plib_navigation_grid_s
     int32_t width, height, cell_count, max_expansions, heap_capacity;
     float cell_size, origin_x, origin_z;
     unsigned char *blocked;
+    float *cost;         /**< of crossing a cell; 1 or more */
+    int32_t costly_count; /**< cells above 1 */
     int32_t *region;
     float *path_cost;
     int32_t *parent;
@@ -118,6 +121,7 @@ static void grid_destroy(plib_navigation_grid_t *const nav)
     const plib_core_api_t *const core = nav->core;
 
     core->release(nav->blocked);
+    core->release(nav->cost);
     core->release(nav->region);
     core->release(nav->path_cost);
     core->release(nav->parent);
@@ -193,6 +197,7 @@ static plib_result_t grid_create(const plib_core_api_t *const core, const plib_n
     nav->origin_x = config->origin_x;
     nav->origin_z = config->origin_z;
     nav->blocked = (unsigned char *)allocate_array(core, cell_count, sizeof(*nav->blocked));
+    nav->cost = (float *)allocate_array(core, cell_count, sizeof(*nav->cost));
     nav->region = (int32_t *)allocate_array(core, cell_count, sizeof(*nav->region));
     nav->path_cost = (float *)allocate_array(core, cell_count, sizeof(*nav->path_cost));
     nav->parent = (int32_t *)allocate_array(core, cell_count, sizeof(*nav->parent));
@@ -200,10 +205,15 @@ static plib_result_t grid_create(const plib_core_api_t *const core, const plib_n
     nav->closed = (uint32_t *)allocate_array(core, cell_count, sizeof(*nav->closed));
     nav->heap = (heap_entry_t *)allocate_array(core, nav->heap_capacity, sizeof(*nav->heap));
 
-    if (nav->blocked == NULL || nav->region == NULL || nav->path_cost == NULL || nav->parent == NULL || nav->seen == NULL || nav->closed == NULL || nav->heap == NULL)
+    if (nav->blocked == NULL || nav->cost == NULL || nav->region == NULL || nav->path_cost == NULL || nav->parent == NULL || nav->seen == NULL || nav->closed == NULL || nav->heap == NULL)
     {
         grid_destroy(nav);
         return fail(core, PLIB_ERROR_OUT_OF_MEMORY, "grid_create: out of memory");
+    }
+
+    for (int32_t cell = 0; cell < cell_count; ++cell)
+    {
+        nav->cost[cell] = 1.0f;
     }
 
     *out_grid = nav;
@@ -219,6 +229,34 @@ static plib_result_t grid_set_blocked(plib_navigation_grid_t *const nav, const i
 
     nav->blocked[z * nav->width + x] = is_blocked ? 1 : 0;
     return PLIB_OK;
+}
+
+static plib_result_t grid_set_cost(plib_navigation_grid_t *const nav, const int32_t x, const int32_t z, const float cost)
+{
+    /* Below 1 the search would no longer find the cheapest path.  Written so that NaN fails too. */
+    if (!in_grid(nav, x, z) || !(cost >= 1.0f && cost <= PLIB_NAVIGATION_MAX_COST))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    float *const cell_cost = &nav->cost[z * nav->width + x];
+
+    nav->costly_count += (cost > 1.0f) - (*cell_cost > 1.0f);
+    *cell_cost = cost;
+    return PLIB_OK;
+}
+
+static float get_cost(const plib_navigation_grid_t *const nav, const float x, const float z)
+{
+    if (nav == NULL)
+    {
+        return 0.0f;
+    }
+
+    const int32_t cell_x = coord_x(nav, x);
+    const int32_t cell_z = coord_z(nav, z);
+
+    return in_grid(nav, cell_x, cell_z) ? nav->cost[cell_z * nav->width + cell_x] : 0.0f;
 }
 
 static plib_result_t grid_build_regions(plib_navigation_grid_t *const nav)
@@ -432,6 +470,45 @@ static bool is_line_walkable(const plib_navigation_grid_t *const nav, const plib
     return true;
 }
 
+static float get_distance(const plib_vec3_t from, const plib_vec3_t to)
+{
+    const float delta_x = to.x - from.x;
+    const float delta_z = to.z - from.z;
+
+    return sqrtf(delta_x * delta_x + delta_z * delta_z);
+}
+
+/**
+ * @brief Can a walkable straight line replace a way that costs `limit`?
+ *
+ * Costs are in cells, as in `path_cost`.  Without costly cells a straight line always can.
+ */
+static bool is_line_cheap(const plib_navigation_grid_t *const nav, const plib_vec3_t from, const plib_vec3_t to, const float limit)
+{
+    if (!is_line_walkable(nav, from, to))
+    {
+        return false;
+    }
+
+    if (nav->costly_count == 0)
+    {
+        return true;
+    }
+
+    const float length = get_distance(from, to) / nav->cell_size;
+    const int32_t steps = (int32_t)(length / NAVIGATION_COST_STEP) + 1;
+    float total = 0.0f;
+
+    for (int32_t step = 0; step < steps; ++step)
+    {
+        const float fraction = ((float)step + 0.5f) / (float)steps;
+
+        total += get_cost(nav, from.x + (to.x - from.x) * fraction, from.z + (to.z - from.z) * fraction);
+    }
+
+    return total * length / (float)steps <= limit * 1.001f + 0.001f;
+}
+
 static void heap_push(plib_navigation_grid_t *nav, float total_cost, int32_t cell)
 {
     if (nav->heap_count >= nav->heap_capacity)
@@ -517,7 +594,8 @@ static plib_result_t find_path(plib_navigation_grid_t *const nav, const plib_vec
         return PLIB_ERROR_NOT_FOUND;
     }
 
-    if (is_line_walkable(nav, from, to))
+    /* Nothing is cheaper than a straight line at the lowest cost. */
+    if (is_line_cheap(nav, from, to, (start == goal) ? INFINITY : get_distance(from, to) / nav->cell_size))
     {
         out_path->points[0] = to;
         out_path->count = 1;
@@ -591,7 +669,9 @@ static plib_result_t find_path(plib_navigation_grid_t *const nav, const plib_vec
             if (nav->closed[next] == stamp)
                 continue;
 
-            float cost = nav->path_cost[cell] + (direction >= 4 ? NAVIGATION_SQRT2 : 1.0f);
+            /* Half of the step is in each cell. */
+            float step_cost = (nav->cost[cell] + nav->cost[next]) * 0.5f;
+            float cost = nav->path_cost[cell] + (direction >= 4 ? NAVIGATION_SQRT2 : 1.0f) * step_cost;
 
             if (nav->seen[next] != stamp || cost < nav->path_cost[next])
             {
@@ -624,10 +704,11 @@ static plib_result_t find_path(plib_navigation_grid_t *const nav, const plib_vec
 
     int32_t count = 0, cell = next_cell[start];
     plib_vec3_t anchor = from;
+    float anchor_cost = -get_distance(from, center(nav, start, from.y)) / nav->cell_size * nav->cost[start];
 
     while (cell >= 0 && count < out_path->capacity)
     {
-        while (next_cell[cell] >= 0 && is_line_walkable(nav, anchor, center(nav, next_cell[cell], from.y)))
+        while (next_cell[cell] >= 0 && is_line_cheap(nav, anchor, center(nav, next_cell[cell], from.y), nav->path_cost[next_cell[cell]] - anchor_cost))
             cell = next_cell[cell];
 
         plib_vec3_t waypoint = center(nav, cell, from.y);
@@ -637,6 +718,7 @@ static plib_result_t find_path(plib_navigation_grid_t *const nav, const plib_vec
 
         out_path->points[count++] = waypoint;
         anchor = waypoint;
+        anchor_cost = nav->path_cost[cell];
         cell = next_cell[cell];
     }
 
@@ -663,6 +745,8 @@ static const plib_navigation_api_v2_t navigation_api = {
     .is_line_walkable = is_line_walkable,
     .find_path = find_path,
     .get_last_expansions = get_last_expansions,
+    .grid_set_cost = grid_set_cost,
+    .get_cost = get_cost,
 };
 
 const plib_navigation_api_v2_t *plib_navigation_get_api_v2(void)
@@ -679,7 +763,7 @@ static const plib_plugin_desc_v2_t navigation_desc = {
     .api_major = PLIB_NAVIGATION_API_MAJOR,
     .api_minor = PLIB_NAVIGATION_API_MINOR,
     /* Covers the grids too: raise it when plib_navigation_grid_s changes. */
-    .state_version = 1,
+    .state_version = 2,
 };
 
 const plib_plugin_desc_v2_t *plib_navigation_get_plugin_desc_v2(void)

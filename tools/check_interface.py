@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRIVATE_HEADERS = {"petelib_internal.h", "petelib_os.h"}
+PRIVATE_HEADERS = {"petelib_internal.h", "petelib_os.h", "petelib_behavior_internal.h"}
 
 # These change with every version, so they are not part of the promise.
 FREE_MACROS = re.compile(r"PLIB_VERSION_(MINOR|PATCH|TEXT|NUMBER)|PLIB_\w+_API_MINOR|PETELIB_\w*H")

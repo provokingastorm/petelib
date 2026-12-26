@@ -60,13 +60,16 @@
 #include "petelib_builtin.h"
 #include "petelib_console_api.h"
 #include "petelib_crash_api.h"
+#include "petelib_crowd_api.h"
 #include "petelib_game.h"
 #include "petelib_jobs_api.h"
 #include "petelib_messages_api.h"
 #include "petelib_net_api.h"
 #include "petelib_profiler_api.h"
+#include "petelib_replay_api.h"
 #include "petelib_save_api.h"
 #include "petelib_settings_api.h"
+#include "petelib_text_api.h"
 #include "petelib_ui_api.h"
 
 #endif /* PETELIB_H */

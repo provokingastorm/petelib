@@ -16,6 +16,7 @@ struct plib_input_pad_s
     plib_input_config_t config; /**< its `bindings` point at the copy below */
     plib_input_binding_t bindings[PLIB_INPUT_MAX_BUTTONS];
     plib_input_t input;
+    plib_input_frame_t last_frame;
 };
 
 static plib_result_t pad_create(const plib_core_api_t *const core, const plib_input_config_t *const config, plib_input_pad_t **const out_pad)
@@ -92,29 +93,49 @@ static void pad_poll(plib_input_pad_t *const pad)
 {
     if (pad != NULL)
     {
-        plib_input_poll(&pad->input, &pad->config);
+        plib_input_read_devices(&pad->config, &pad->last_frame);
+        plib_input_apply(&pad->input, &pad->config, &pad->last_frame);
     }
 }
 
 static plib_result_t pad_apply(plib_input_pad_t *const pad, const plib_input_sample_t *const sample)
 {
-    plib_input_frame_t frame;
-
     if (pad == NULL || sample == NULL || sample->struct_size < sizeof(*sample))
     {
         return PLIB_ERROR_INVALID_ARGUMENT;
     }
 
-    memset(&frame, 0, sizeof(frame));
+    plib_input_frame_t *const frame = &pad->last_frame;
+
 
     for (int button = 0; button < PLIB_INPUT_MAX_BUTTONS; ++button)
     {
-        frame.down[button] = ((sample->down >> button) & 1u) != 0;
-        frame.from_pad[button] = ((sample->from_pad >> button) & 1u) != 0;
+        frame->down[button] = ((sample->down >> button) & 1u) != 0;
+        frame->from_pad[button] = ((sample->from_pad >> button) & 1u) != 0;
     }
 
-    frame.stick = (Vector2){ sample->stick.x, sample->stick.y };
-    plib_input_apply(&pad->input, &pad->config, &frame);
+    frame->stick = (Vector2){ sample->stick.x, sample->stick.y };
+    plib_input_apply(&pad->input, &pad->config, frame);
+    return PLIB_OK;
+}
+
+static plib_result_t pad_get_sample(const plib_input_pad_t *const pad, plib_input_sample_t *const out_sample)
+{
+    if (pad == NULL || out_sample == NULL || out_sample->struct_size < sizeof(*out_sample))
+    {
+        return PLIB_ERROR_INVALID_ARGUMENT;
+    }
+
+    out_sample->down = 0;
+    out_sample->from_pad = 0;
+    out_sample->stick = (plib_vec2_t){ pad->last_frame.stick.x, pad->last_frame.stick.y };
+
+    for (int button = 0; button < PLIB_INPUT_MAX_BUTTONS; ++button)
+    {
+        out_sample->down |= (uint32_t)pad->last_frame.down[button] << button;
+        out_sample->from_pad |= (uint32_t)pad->last_frame.from_pad[button] << button;
+    }
+
     return PLIB_OK;
 }
 
@@ -497,6 +518,7 @@ static const plib_input_api_t input_api = {
     .parse_binding = parse_binding,
     .describe_binding = describe_binding,
     .get_pointer = get_pointer,
+    .pad_get_sample = pad_get_sample,
 };
 
 PLIB_INTERNAL_DEFINE_PLUGIN(input, INPUT, input_api, NULL, 0)

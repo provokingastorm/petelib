@@ -92,6 +92,8 @@ extern "C"
     bool plib_os_make_folder(const char *path);
     /** @brief The folder where this system keeps the user's application data. */
     bool plib_os_get_data_folder(char *out_path, size_t capacity);
+    /** @brief The user's language as the system writes it, such as "en-US" or "de_DE.UTF-8". */
+    bool plib_os_get_language(char *out_language, size_t capacity);
 
 #ifdef __cplusplus
 }

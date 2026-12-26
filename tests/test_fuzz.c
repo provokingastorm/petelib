@@ -1,6 +1,7 @@
 /**
  * @file test_fuzz.c
- * @brief Feeds damaged .ase files, packets, saves, settings and key bindings to the readers.
+ * @brief Feeds damaged .ase files, packets, saves, settings, key bindings, behavior trees and
+ * translated texts to the readers.
  *
  * A pass means nothing crashed, so build it with PETELIB_SANITIZE to also
  * catch reads and writes that are out of bounds without crashing.
@@ -28,6 +29,7 @@
 #define PACKET_SIZE 64
 #define PACKET_READS 30
 #define FILE_RUNS 500 /* one run in so many also goes through a file, which is slow */
+#define TEXT_RUNS 20
 #define SAVE_PATH "petelib_fuzz.sav"
 #define SETTINGS_PATH "petelib_fuzz.txt"
 
@@ -316,6 +318,84 @@ static void log_nothing(void *const user, const plib_log_level_t level, const ch
     (void)message;
 }
 
+static plib_behavior_status_t run_nothing(void *const context, const float delta_seconds)
+{
+    (void)context;
+    (void)delta_seconds;
+    return PLIB_BEHAVIOR_STATUS_SUCCEEDED;
+}
+
+/** @brief Copies a text with some of its bytes swapped, repeated or replaced.  @return Its size. */
+static size_t damage_text(const char *const text, char *const out_text, const size_t capacity)
+{
+    static const char useful[] = " \t\n=#,.{}\\\xC3\xA9";
+    size_t size = 0;
+
+    for (size_t index = 0; text[index] != '\0' && size + 2 < capacity; ++index)
+    {
+        const int roll = random_below(60);
+
+        if (roll == 0)
+        {
+            continue;
+        }
+
+        out_text[size] = (roll == 1) ? useful[random_below((int)sizeof(useful) - 1)] : (roll == 2) ? (char)random_below(256) : text[index];
+        size += 1;
+
+        if (roll == 3)
+        {
+            index -= (index < 20) ? index : (size_t)random_below(20);
+        }
+    }
+
+    return size;
+}
+
+/** @brief Behavior trees and translated texts, from memory. */
+static void read_texts(void)
+{
+    static const char tree_text[] = "priority\n  impulse panic target=flee stimuli=noise\n  action shoot tags=armed cooldown=2.5\n  random idle\n    action look weight=3 limit=4\n    use flee\n  use patrol\naction flee uninterruptible\nloop patrol\n  action walk\n  once\n    action wait limit=2\n    use idle\n";
+    static const char language_text[] = "# en\nplay = Play\ngreeting = Hello {player}!\\nReady?\nstars.one = {count} st\xC3\xA9r\nstars.other = {count} \xE3\x81\x82\n";
+    static const plib_behavior_binding_t bindings[] = { { .name = "flee", .update = run_nothing }, { .name = "shoot", .update = run_nothing }, { .name = "look", .update = run_nothing }, { .name = "walk", .update = run_nothing }, { .name = "wait", .update = run_nothing } };
+    static const char *const names[] = { "armed", "noise" };
+    const plib_behavior_text_config_t config = { .struct_size = sizeof(config), .bindings = bindings, .binding_count = 5, .tag_names = names, .tag_count = 2, .stimulus_names = names, .stimulus_count = 2 };
+    const plib_core_api_t *const core = plib_core_get_api();
+    const plib_behavior_api_t *const behavior = plib_behavior_get_api();
+    const plib_text_api_t *const texts_api = plib_text_get_api();
+    const plib_text_argument_t argument = { .name = "count", .number = random_int() };
+    char text[512];
+    char formatted[24];
+    plib_behavior_graph_t *tree = NULL;
+    plib_text_t *texts = NULL;
+    int32_t count = 0;
+    size_t size = damage_text(tree_text, text, sizeof(text));
+
+    if (behavior->tree_parse(core, text, size, "fuzz", &config, &tree) == PLIB_OK)
+    {
+        plib_behavior_agent_t *actor = NULL;
+
+        behavior->actor_create(core, tree, NULL, NULL, &actor);
+        behavior->actor_set_tags(actor, 1);
+        behavior->actor_post_stimulus(actor, 1, 0.5f);
+
+        for (int step = 0; step < 20; ++step)
+        {
+            behavior->actor_tick(actor, 0.2f);
+        }
+
+        behavior->actor_destroy(actor);
+        behavior->tree_destroy(tree);
+    }
+
+    size = damage_text(language_text, text, sizeof(text));
+    texts_api->create(core, &texts);
+    texts_api->load_memory(texts, "en", text, size);
+    texts_api->format(texts_api->get_plural(texts, "stars", random_int()), &argument, 1, formatted, sizeof(formatted));
+    texts_api->get_codepoints(texts, NULL, NULL, 0, &count);
+    texts_api->destroy(texts);
+}
+
 int main(const int argc, char **const argv)
 {
     const double seconds = (argc > 1) ? atof(argv[1]) : 0.0;
@@ -359,6 +439,11 @@ int main(const int argc, char **const argv)
         read_packet(bytes, (size < PACKET_SIZE) ? (int)size : PACKET_SIZE);
         free(bytes);
         read_binding();
+
+        if (runs % TEXT_RUNS == 0)
+        {
+            read_texts();
+        }
 
         if (runs % FILE_RUNS == 0)
         {

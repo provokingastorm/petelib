@@ -23,7 +23,7 @@ extern "C"
 
 #define PLIB_INPUT_API_NAME "plib.input"
 #define PLIB_INPUT_API_MAJOR 1
-#define PLIB_INPUT_API_MINOR 1
+#define PLIB_INPUT_API_MINOR 2
 #define PLIB_INPUT_MAX_BINDING_TEXT 96 /**< room for any binding as text */
 
 #define PLIB_INPUT_MAX_BUTTONS 32
@@ -130,6 +130,11 @@ extern "C"
         /** @brief A binding for players to read, for example "Space or Pad A".  US key names. */
         plib_result_t (*describe_binding)(const plib_input_binding_t *binding, char *out_text, size_t capacity);
         plib_result_t (*get_pointer)(plib_input_pointer_t *out_pointer);
+
+        /* Since version 1.2. */
+
+        /** @brief The sample that `pad_poll` or `pad_apply` used last, to record it. */
+        plib_result_t (*pad_get_sample)(const plib_input_pad_t *pad, plib_input_sample_t *out_sample);
     } plib_input_api_t;
 
     /** @brief The table, for programs that don't use the plugin registry.  Never NULL. */

@@ -378,6 +378,139 @@ static void test_v2_wild_positions(const plib_navigation_api_v2_t *const api)
     api->grid_destroy(grid);
 }
 
+/** @brief The cost of a path, measured in small steps. */
+static float measure_path(const plib_navigation_api_v2_t *const api, const plib_navigation_grid_t *const grid, plib_vec3_t from, const plib_navigation_path_t *const path)
+{
+    float total = 0.0f;
+
+    for (int32_t index = 0; index < path->count; ++index)
+    {
+        const plib_vec3_t to = path->points[index];
+        const float length = hypotf(to.x - from.x, to.z - from.z);
+
+        for (int step = 0; step < 100; ++step)
+        {
+            const float fraction = ((float)step + 0.5f) / 100.0f;
+
+            total += length / 100.0f * api->get_cost(grid, from.x + (to.x - from.x) * fraction, from.z + (to.z - from.z) * fraction);
+        }
+
+        from = to;
+    }
+
+    return total;
+}
+
+/** @brief Paths go around mud when that is cheaper, and through it when it isn't. */
+static void test_v2_costs(const plib_navigation_api_v2_t *const api)
+{
+    printf("v2 costs\n");
+
+    const plib_navigation_grid_config_t config = make_grid_config(20, 11);
+    const plib_vec3_t from = { 0.5f, 0.0f, 5.5f };
+    const plib_vec3_t to = { 19.5f, 0.0f, 5.5f };
+    plib_vec3_t points[64];
+    plib_navigation_path_t path = { .points = points, .capacity = 64 };
+    plib_navigation_grid_t *grid = NULL;
+    bool is_dry = true;
+
+    CHECK(api->grid_create(plib_core_get_api(), &config, &grid) == PLIB_OK);
+    api->grid_build_regions(grid);
+    CHECK(api->get_cost(grid, 0.5f, 0.5f) == 1.0f && api->get_cost(grid, -1.0f, 0.5f) == 0.0f && api->get_cost(NULL, 0.0f, 0.0f) == 0.0f);
+
+    /* Mud across the middle, with a dry way along the top. */
+    for (int32_t z = 1; z < 11; ++z)
+    {
+        for (int32_t x = 8; x < 12; ++x)
+        {
+            CHECK(api->grid_set_cost(grid, x, z, 5.0f) == PLIB_OK);
+        }
+    }
+
+    CHECK(api->is_line_walkable(grid, from, to));
+    CHECK(api->find_path(grid, from, to, &path) == PLIB_OK && path.is_complete && path.count >= 3 && path.count <= 8);
+    CHECK(points[path.count - 1].x == to.x && points[path.count - 1].z == to.z);
+    CHECK(measure_path(api, grid, from, &path) < 23.5f);
+
+    /* A little mud isn't worth the way around: straight through. */
+    for (int32_t z = 1; z < 11; ++z)
+    {
+        for (int32_t x = 8; x < 12; ++x)
+        {
+            api->grid_set_cost(grid, x, z, 1.2f);
+        }
+    }
+
+    CHECK(api->find_path(grid, from, to, &path) == PLIB_OK && path.is_complete);
+    CHECK(measure_path(api, grid, from, &path) < 20.0f);
+
+    /* Everything costs the same: as if it cost nothing, but found by a search. */
+    for (int32_t z = 0; z < 11; ++z)
+    {
+        for (int32_t x = 0; x < 20; ++x)
+        {
+            api->grid_set_cost(grid, x, z, 3.0f);
+        }
+    }
+
+    const plib_vec3_t corner = { 19.3f, 0.0f, 9.8f };
+
+    CHECK(api->find_path(grid, from, corner, &path) == PLIB_OK && path.is_complete);
+    CHECK(measure_path(api, grid, from, &path) < hypotf(18.8f, 4.3f) * 3.0f * 1.03f);
+
+    /* Inside one costly cell. */
+    const plib_vec3_t near_from = { 0.9f, 0.0f, 5.1f };
+
+    CHECK(api->find_path(grid, from, near_from, &path) == PLIB_OK && path.count == 1 && points[0].x == near_from.x);
+
+    /* Back to 1: the straight line again, without a search. */
+    for (int32_t z = 0; z < 11; ++z)
+    {
+        for (int32_t x = 0; x < 20; ++x)
+        {
+            api->grid_set_cost(grid, x, z, 1.0f);
+        }
+    }
+
+    CHECK(api->find_path(grid, from, to, &path) == PLIB_OK && path.count == 1);
+
+    /* Random costs: never worse than the straight line, and never through a wall. */
+    uint64_t stream = 7;
+
+    for (int32_t z = 0; z < 11; ++z)
+    {
+        for (int32_t x = 0; x < 20; ++x)
+        {
+            const uint32_t roll = plib_core_get_api()->random_u32(&stream) % 10;
+
+            api->grid_set_blocked(grid, x, z, roll == 0 && z != 5);
+            api->grid_set_cost(grid, x, z, 1.0f + (float)roll);
+        }
+    }
+
+    api->grid_build_regions(grid);
+    points[63] = to;
+
+    const plib_navigation_path_t straight = { .points = &points[63], .count = 1 };
+    const float straight_cost = measure_path(api, grid, from, &straight);
+
+    CHECK(api->find_path(grid, from, to, &path) == PLIB_OK && path.is_complete);
+    CHECK(measure_path(api, grid, from, &path) <= straight_cost * 1.02f);
+
+    for (int32_t index = 0; index < path.count; ++index)
+    {
+        is_dry = is_dry && api->is_line_walkable(grid, (index > 0) ? points[index - 1] : from, points[index]);
+    }
+
+    CHECK(is_dry);
+    CHECK(api->grid_set_cost(grid, 0, 0, 0.5f) == PLIB_ERROR_INVALID_ARGUMENT);
+    CHECK(api->grid_set_cost(grid, 0, 0, NAN) == PLIB_ERROR_INVALID_ARGUMENT);
+    CHECK(api->grid_set_cost(grid, 0, 0, 1001.0f) == PLIB_ERROR_INVALID_ARGUMENT);
+    CHECK(api->grid_set_cost(grid, 20, 0, 2.0f) == PLIB_ERROR_INVALID_ARGUMENT);
+    CHECK(api->grid_set_cost(NULL, 0, 0, 2.0f) == PLIB_ERROR_INVALID_ARGUMENT);
+    api->grid_destroy(grid);
+}
+
 int main(void)
 {
     const plib_plugin_desc_t *const desc = plib_navigation_plugin_descriptor();
@@ -394,6 +527,7 @@ int main(void)
     test_v2_bad_arguments(api);
     test_v2_path_results(api);
     test_v2_wild_positions(api);
+    test_v2_costs(api);
     CHECK(plib_core_shutdown() == 0);
 
     printf("%d checks, %d failed\n", checks_run, checks_failed);

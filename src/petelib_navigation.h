@@ -52,7 +52,9 @@ extern "C"
 
 #define PLIB_NAVIGATION_API_NAME "plib.navigation" /**< for find_api */
 #define PLIB_NAVIGATION_API_MAJOR 2
-#define PLIB_NAVIGATION_API_MINOR 0
+#define PLIB_NAVIGATION_API_MINOR 1
+
+#define PLIB_NAVIGATION_MAX_COST 1000.0f /**< highest cost of a cell */
 
     /** @brief A grid of open and blocked cells on the ground (x, z). */
     typedef struct plib_navigation_grid_s plib_navigation_grid_t;
@@ -149,6 +151,19 @@ extern "C"
          * unchanged.
          */
         int32_t (*get_last_expansions)(const plib_navigation_grid_t *grid);
+
+        /* Since version 2.1. */
+
+        /**
+         * @brief Makes a cell slow or unpleasant to cross, for example mud, water or danger.
+         *
+         * A cell costs 1 at first.  Crossing one that costs 3 is like crossing three open cells.
+         * `grid_build_regions` isn't needed afterwards, and `is_line_walkable` ignores costs.
+         * @param cost 1 to #PLIB_NAVIGATION_MAX_COST.  To make a road, raise everything else.
+         */
+        plib_result_t (*grid_set_cost)(plib_navigation_grid_t *grid, int32_t x, int32_t z, float cost);
+        /** @brief The cost at a world position; 0 outside the grid. */
+        float (*get_cost)(const plib_navigation_grid_t *grid, float x, float z);
     } plib_navigation_api_v2_t;
 
     /**

@@ -263,6 +263,15 @@ bool plib_os_get_data_folder(char *const out_path, const size_t capacity)
     return length > 0 && length < PLIB_OS_MAX_PATH && WideCharToMultiByte(CP_UTF8, 0, wide, -1, out_path, (int)capacity, NULL, NULL) > 0;
 }
 
+bool plib_os_get_language(char *const out_language, const size_t capacity)
+{
+    wchar_t wide[LOCALE_NAME_MAX_LENGTH];
+    const LCID language = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+    const int length = LCIDToLocaleName(language, wide, LOCALE_NAME_MAX_LENGTH, 0);
+
+    return length > 0 && WideCharToMultiByte(CP_UTF8, 0, wide, -1, out_language, (int)capacity, NULL, NULL) > 0;
+}
+
 #else
 
 /* ========================================================================== */
@@ -517,6 +526,23 @@ bool plib_os_get_data_folder(char *const out_path, const size_t capacity)
 #endif
 
     return length > 0 && (size_t)length < capacity;
+}
+
+bool plib_os_get_language(char *const out_language, const size_t capacity)
+{
+    static const char *const names[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
+
+    for (int index = 0; index < 3; ++index)
+    {
+        const char *const value = getenv(names[index]);
+
+        if (value != NULL && value[0] != '\0')
+        {
+            return (size_t)snprintf(out_language, capacity, "%s", value) < capacity;
+        }
+    }
+
+    return false;
 }
 
 #endif
