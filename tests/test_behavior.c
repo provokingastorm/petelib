@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "petelib.h"
 
 #define TEST_DELTA_SECONDS 0.1f

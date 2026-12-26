@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "petelib.h"
 #include "reload_plugin.h"
 
@@ -85,8 +86,8 @@ static const reload_api_t *get_api(void)
     return (const reload_api_t *)plib_plugin_get_api(&registry, "reload", 0);
 }
 
-/** @brief The number of loaded copies still on disk. */
-static int count_copies(void)
+/** @brief The number of loaded copies still on disk.  Can delete them as well. */
+static int count_copies(const bool delete_them)
 {
     int count = 0;
 
@@ -99,6 +100,11 @@ static int count_copies(void)
         if (FileExists(path))
         {
             count += 1;
+
+            if (delete_them)
+            {
+                remove(path);
+            }
         }
     }
 
@@ -171,7 +177,7 @@ static void test_reload(void)
     CHECK(plugin->context.state == state);
     CHECK(state->loads == 1 && state->reloads == 1);
     CHECK(get_api()->count_up(state) == 3);
-    CHECK(count_copies() == 1);
+    CHECK(count_copies(false) == 1);
 
     /* Builds that load but don't fit. */
     check_refused(3, "state size");
@@ -187,7 +193,7 @@ static void test_reload(void)
     CHECK(remove(live_path) == 0);
     CHECK(poll_for(REFUSAL_SECONDS, &failures) == 0 && failures == 0);
     CHECK(get_api()->count_up(state) == 4);
-    CHECK(count_copies() == 1);
+    CHECK(count_copies(false) == 1);
 
     /* A failing reload hook is reported, with the new build in place. */
     CHECK(build_variant(8));
@@ -204,7 +210,7 @@ static void test_reload(void)
     CHECK(unload_count == 0);
     plib_plugin_stop_all(&registry);
     CHECK(unload_count == 1);
-    CHECK(count_copies() == 0);
+    CHECK(count_copies(false) == 0);
 }
 
 /** @brief Two builds within the same second are still two builds. */
@@ -229,7 +235,7 @@ static void test_quick_rebuilds(void)
         plib_plugin_stop_all(&registry);
     }
 
-    CHECK(count_copies() == 0);
+    CHECK(count_copies(false) == 0);
 }
 
 /** @brief A copy left behind by a crashed game must not get in the way. */
@@ -248,7 +254,7 @@ static void test_leftover_copy(void)
     CHECK(plib_plugin_add_library(&registry, live_path, true) != NULL);
     CHECK(plib_plugin_start_all(&registry));
     plib_plugin_stop_all(&registry);
-    CHECK(count_copies() == 0);
+    CHECK(count_copies(false) == 0);
 }
 
 int main(const int argc, char **const argv)
@@ -263,6 +269,8 @@ int main(const int argc, char **const argv)
 
     library_folder = argv[1];
     snprintf(live_path, sizeof(live_path), "%s/petelib_reload_live%s", library_folder, PLIB_RELOAD_EXTENSION);
+
+    count_copies(true); /* left by a run that was stopped */
 
     test_reload();
     test_quick_rebuilds();

@@ -9,9 +9,10 @@
  * Include this header to get every module, or include a single module header
  * directly:
  *
+ * - petelib_core.h: result codes, memory, log, clock and random streams
  * - petelib_synth.h: procedural audio synthesis
  * - petelib_math.h: Vector2 helpers, random floats and chance rolls
- * - petelib_navigation.h: generic grid navigation and A* plugin
+ * - petelib_navigation.h: grid navigation and A* paths
  * - petelib_ui.h: UI drawing: shadowed / aligned text
  * - petelib_behavior.h: Halo 2 style behavior trees
  * - petelib_console.h: in-game command prompt and history
@@ -34,6 +35,7 @@
 
 #include <stdio.h>
 
+#include "petelib_core.h"
 #include "petelib_synth.h"
 #include "petelib_math.h"
 #include "petelib_navigation.h"
@@ -46,22 +48,5 @@
 #include "petelib_net.h"
 #include "petelib_input.h"
 #include "petelib_aseprite.h"
-
-/**
- * @brief Test check helper.
- *
- * The caller supplies `checks_run` and `checks_failed` counters.
- * @param condition Expression that must be true for the check to pass.
- */
-#define CHECK(condition)                                                           \
-    do                                                                             \
-    {                                                                              \
-        checks_run += 1;                                                           \
-        if (!(condition))                                                          \
-        {                                                                          \
-            checks_failed += 1;                                                    \
-            printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #condition);            \
-        }                                                                          \
-    } while (0)
 
 #endif /* PETELIB_H */

@@ -12,6 +12,7 @@
 #endif
 
 #define PETELIB_NET_NO_PACKET_API
+#include "petelib_core.h"
 #include "petelib_net.h"
 
 #include <stdio.h>
@@ -342,22 +343,7 @@ int plib_net_local_addresses(plib_net_address_t *const out, const int capacity)
 
 double plib_net_time_seconds(void)
 {
-#if defined(_WIN32)
-    static LARGE_INTEGER frequency;
-    LARGE_INTEGER now;
-
-    if (frequency.QuadPart == 0)
-    {
-        QueryPerformanceFrequency(&frequency);
-    }
-
-    QueryPerformanceCounter(&now);
-    return (double)now.QuadPart / (double)frequency.QuadPart;
-#else
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1.0e-9;
-#endif
+    return plib_core_get_api()->time_seconds();
 }
 
 void plib_net_sleep_seconds(const double seconds)

@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "ase_writer.h"
+#include "check.h"
 #include "petelib.h"
 
 static int checks_run = 0;
@@ -253,6 +254,29 @@ static void test_tilemap(void)
     CHECK(pixel_is(image, 2, 0, 0, 255, 0, 255)); /* mirrored tile */
     CHECK(pixel_is(image, 3, 0, 255, 0, 0, 255));
     CHECK(pixel_is(image, 2, 1, 255, 255, 255, 255));
+    UnloadImage(image);
+    plib_aseprite_unload(&ase);
+    free(buffer.data);
+}
+
+/** @brief A document with no pictures at all is valid, and fully transparent. */
+static void test_no_cels(void)
+{
+    printf("no cels\n");
+    buffer_t buffer;
+    write_header(&buffer, 1, 2, 2, 32, 0);
+    begin_frame(&buffer, 100);
+    put_layer(&buffer, "empty", 1, 0, 0, 255);
+    end_frame(&buffer);
+    finish_file(&buffer);
+
+    plib_aseprite_t ase;
+    CHECK(plib_aseprite_load_from_memory(&ase, buffer.data, buffer.size));
+    CHECK(ase.cel_count == 0);
+
+    Image image = plib_aseprite_frame_image(&ase, 0);
+
+    CHECK(pixel_is(image, 1, 1, 0, 0, 0, 0));
     UnloadImage(image);
     plib_aseprite_unload(&ase);
     free(buffer.data);
@@ -703,6 +727,7 @@ int main(int argc, char **argv)
     test_rgba_document();
     test_indexed_and_grayscale();
     test_tilemap();
+    test_no_cels();
     test_corrupt_input();
     test_size_limits();
     test_atlas_size();

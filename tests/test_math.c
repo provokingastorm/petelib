@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 
+#include "check.h"
 #include "petelib.h"
 
 #define ROLL_COUNT 1000000

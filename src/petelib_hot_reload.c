@@ -68,7 +68,19 @@ static double get_time_seconds(void)
 
 static void *open_library(const char *const path)
 {
-    return (void *)LoadLibraryA(path);
+    /* A damaged file would otherwise stop the game with a "Bad Image" dialog. */
+    DWORD previous_mode = 0;
+    const BOOL is_mode_set = SetThreadErrorMode(SEM_FAILCRITICALERRORS, &previous_mode);
+    const HMODULE library = LoadLibraryA(path);
+    const DWORD load_error = GetLastError();
+
+    if (is_mode_set)
+    {
+        SetThreadErrorMode(previous_mode, NULL);
+    }
+
+    SetLastError(load_error); /* for get_library_error */
+    return (void *)library;
 }
 
 static void *find_symbol(void *const handle, const char *const name)

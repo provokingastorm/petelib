@@ -35,11 +35,13 @@ add_library(petelib STATIC
     src/petelib_aseprite.c
     src/petelib_behavior.c
     src/petelib_console.c
+    src/petelib_core.c
     src/petelib_devtools.c
     src/petelib_hot_reload.c
     src/petelib_input.c
     src/petelib_math.c
     src/petelib_navigation.c
+    src/petelib_navigation_v1.c
     src/petelib_net.c
     src/petelib_packet.c
     src/petelib_plugin.c
@@ -49,12 +51,14 @@ add_library(petelib STATIC
     src/petelib_aseprite.h
     src/petelib_behavior.h
     src/petelib_console.h
+    src/petelib_core.h
     src/petelib_devtools.h
     src/petelib_game_module.h
     src/petelib_hot_reload.h
     src/petelib_input.h
     src/petelib_math.h
     src/petelib_navigation.h
+    src/petelib_navigation_v1.h
     src/petelib_net.h
     src/petelib_plugin.h
     src/petelib_synth.h
@@ -68,12 +72,14 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_core.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game_module.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_hot_reload.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_input.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_math.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation_v1.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
@@ -219,6 +225,7 @@ if (PETELIB_BUILD_TESTS)
         endif()
     endfunction()
 
+    petelib_add_test(core)
     petelib_add_test(behavior)
     petelib_add_test(math)
     petelib_add_test(plugin)
@@ -246,6 +253,11 @@ if (PETELIB_BUILD_TESTS)
     # Damaged files and packets.  Run it by hand for longer, or with another
     # seed: petelib_test_fuzz <seconds> <seed>
     petelib_add_test(fuzz)
+
+    # These must build with nothing but petelib's own headers.
+    add_library(petelib_no_raylib_check OBJECT
+        src/petelib_core.c src/petelib_navigation.c)
+    petelib_set_test_flags(petelib_no_raylib_check)
 
     # The game host is only compiled here: running it needs a game and a window.
     add_library(petelib_game_host_check OBJECT src/petelib_game_host.c)

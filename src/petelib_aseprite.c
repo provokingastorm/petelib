@@ -1538,7 +1538,11 @@ static void finish_load(loader_t *const loader)
         }
     }
 
-    qsort(ase->cels, (size_t)ase->cel_count, sizeof(plib_aseprite_cel_t), compare_cels);
+    /* A file without cels has no array to sort. */
+    if (ase->cel_count > 0)
+    {
+        qsort(ase->cels, (size_t)ase->cel_count, sizeof(plib_aseprite_cel_t), compare_cels);
+    }
 
     for (int cel_index = 0; cel_index < ase->cel_count; ++cel_index)
     {

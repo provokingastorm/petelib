@@ -1,116 +1,170 @@
 /**
  * @file petelib_navigation.h
- * @brief Generic 2D grid navigation and A* pathfinding plugin.
+ * @brief Grid navigation: blocked cells, regions and A* paths.  Version 2.
+ *
+ * The first module written to docs/interface-rules.md: results instead of
+ * silence, memory from the core, and no raylib types.
+ *
+ * @code{.c}
+ * const plib_navigation_api_v2_t *navigation = plib_navigation_get_api_v2();
+ *
+ * plib_navigation_grid_config_t config = {
+ *     .struct_size = sizeof(config), .width = 64, .height = 64, .cell_size = 1.0f,
+ * };
+ * plib_navigation_grid_t *grid = NULL;
+ *
+ * if (navigation->grid_create(plib_core_get_api(), &config, &grid) != PLIB_OK) { ...error... }
+ *
+ * navigation->grid_set_blocked(grid, 3, 5, true);
+ * navigation->grid_build_regions(grid);
+ *
+ * plib_vec3_t points[32];
+ * plib_navigation_path_t path = { .points = points, .capacity = 32 };
+ *
+ * if (navigation->find_path(grid, from, to, &path) == PLIB_OK) { ...path.count points... }
+ *
+ * navigation->grid_destroy(grid);
+ * @endcode
+ *
+ * Version 1 is still here for existing games (petelib_navigation_v1.h).
+ * Define PETELIB_NO_DEPRECATED to leave it, and raylib.h with it, out.
+ *
+ * @par Threads
+ * One thread per grid.  Creating and destroying grids uses the core's memory,
+ * so only on the main thread.
+ *
+ * @note This module does not depend on raylib.
  */
 
 #ifndef PETELIB_NAVIGATION_H
 #define PETELIB_NAVIGATION_H
 
 #include <stdbool.h>
-#include <stddef.h>
+#include <stdint.h>
 
-#include "raylib.h"
-#include "petelib_plugin.h"
+#include "petelib_core.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
-#define PLIB_NAVIGATION_PLUGIN_NAME "navigation"
-#define PLIB_NAVIGATION_PLUGIN_VERSION 1
+#define PLIB_NAVIGATION_API_NAME "plib.navigation" /**< for find_api */
+#define PLIB_NAVIGATION_API_MAJOR 2
+#define PLIB_NAVIGATION_API_MINOR 0
 
-    /**
-     * @brief Opaque, caller-owned handle.
-     *
-     * Start with { NULL }, initialize once, and shut down before discarding it.
-     */
-    typedef struct plib_nav_grid_s
-    {
-        void *implementation;
-    } plib_nav_grid_t;
+    /** @brief A grid of open and blocked cells on the ground (x, z). */
+    typedef struct plib_navigation_grid_s plib_navigation_grid_t;
 
-    /** @brief Function table of the navigation plugin. */
-    typedef struct plib_navigation_api_s
+    typedef struct plib_navigation_grid_config_s
     {
+        uint32_t struct_size; /**< sizeof(plib_navigation_grid_config_t) */
+        int32_t width;        /**< cells along x */
+        int32_t height;       /**< cells along z */
+        float cell_size;      /**< side of a cell in world units */
+        float origin_x;       /**< the grid's minimum corner */
+        float origin_z;
+        int32_t max_expansions; /**< most cells one search may visit; 0 for no limit */
+    } plib_navigation_grid_config_t;
+
+    /** @brief Where find_path writes a path.  Set `points` and `capacity` first. */
+    typedef struct plib_navigation_path_s
+    {
+        plib_vec3_t *points; /**< the caller's buffer */
+        int32_t capacity;    /**< points that fit in it */
+        int32_t count;       /**< points written, without the starting point */
+        bool is_complete;    /**< false: the path stops short of the goal */
+    } plib_navigation_path_t;
+
+    /** @brief The module's function table.  Minor versions only add to the end. */
+    typedef struct plib_navigation_api_v2_s
+    {
+        uint32_t struct_size;
+
         /**
-         * @brief Allocates a grid with every cell open.
+         * @brief Creates a grid with every cell open.
          *
-         * The first argument is the grid to initialize.  `width` and `height` are in cells,
-         * `cell_size` is a cell's side in world units, and (`origin_x`, `origin_z`) is the grid's
-         * minimum corner.  `max_expansions` limits how many cells one path search may visit.
-         * @return false on invalid arguments or when out of memory.
+         * The grid keeps `core` and takes all of its memory from it here; searches allocate
+         * nothing.
+         * @return PLIB_ERROR_INVALID_ARGUMENT, PLIB_ERROR_CAPACITY (too many cells) or
+         *     PLIB_ERROR_OUT_OF_MEMORY, with `*out_grid` set to NULL.
          */
-        bool (*grid_init)(plib_nav_grid_t *, int width, int height, float cell_size, float origin_x,
-                          float origin_z, int max_expansions);
-        /** @brief Frees the grid.  Safe on a grid that is not initialized. */
-        void (*grid_shutdown)(plib_nav_grid_t *);
+        plib_result_t (*grid_create)(const plib_core_api_t *core, const plib_navigation_grid_config_t *config,
+                                     plib_navigation_grid_t **out_grid);
+        /** @brief Destroys a grid.  NULL is allowed. */
+        void (*grid_destroy)(plib_navigation_grid_t *grid);
         /**
-         * @brief Blocks or opens the cell (`x`, `z`).  Cells outside the grid are ignored.
+         * @brief Blocks or opens the cell (`x`, `z`).
          *
-         * Call `build_components` once the changes are done.
+         * Call `grid_build_regions` once the changes are done.
+         * @return PLIB_ERROR_INVALID_ARGUMENT outside the grid.
          */
-        void (*set_blocked)(plib_nav_grid_t *, int x, int z, bool blocked);
+        plib_result_t (*grid_set_blocked)(plib_navigation_grid_t *grid, int32_t x, int32_t z, bool is_blocked);
         /**
-         * @brief Labels the connected regions of open cells (4-way connectivity).
+         * @brief Labels the regions of open cells that touch along an edge.
          *
-         * `find_path` uses the labels to reject unreachable goals, so call this again after
-         * changing blocked cells.
-         * @return false if the grid is not initialized.
+         * `find_path` uses the labels to turn unreachable goals down at once, so call this again
+         * after changing blocked cells.
          */
-        bool (*build_components)(plib_nav_grid_t *);
+        plib_result_t (*grid_build_regions)(plib_navigation_grid_t *grid);
         /** @brief Is the world position inside the grid and on an open cell? */
-        bool (*walkable)(const plib_nav_grid_t *, float x, float z);
+        bool (*is_walkable)(const plib_navigation_grid_t *grid, float x, float z);
         /**
-         * @brief Region label at a world position.
-         * @return 1 .. `component_count`, or 0 when blocked, outside the grid or not built yet.
+         * @brief The region at a world position.
+         * @return 1 .. `get_region_count`, or 0 when blocked, outside the grid or not built yet.
          */
-        int (*component_at)(const plib_nav_grid_t *, float x, float z);
-        /** @brief Number of regions found by the last `build_components`. */
-        int (*component_count)(const plib_nav_grid_t *);
+        int32_t (*get_region)(const plib_navigation_grid_t *grid, float x, float z);
+        /** @brief Number of regions found by the last `grid_build_regions`. */
+        int32_t (*get_region_count)(const plib_navigation_grid_t *grid);
         /**
-         * @brief Moves a point to a nearby open cell.
+         * @brief Finds an open cell near a point, up to about `max_radius` world units away.
          *
-         * Searches outwards about `max_radius` world units.
-         * @return The cell's center at the height of `point`, or `point` itself when it is already
-         *     walkable or nothing was found.
+         * `out_point` receives `point` itself when it is already walkable, and otherwise the
+         * cell's center at the height of `point`.
+         * @return PLIB_ERROR_NOT_FOUND when there is none; `out_point` is then `point`.
          */
-        Vector3 (*nearest_walkable)(const plib_nav_grid_t *, Vector3 point, float max_radius);
+        plib_result_t (*find_nearest_walkable)(const plib_navigation_grid_t *grid, plib_vec3_t point,
+                                               float max_radius, plib_vec3_t *out_point);
         /**
          * @brief Is the straight line between two points walkable?
          *
          * Samples the line every 0.4 cells or less, so it can miss a blocked corner that the line
          * only clips.
          */
-        bool (*line_walkable)(const plib_nav_grid_t *, Vector3 from, Vector3 to);
+        bool (*is_line_walkable)(const plib_navigation_grid_t *grid, plib_vec3_t from, plib_vec3_t to);
         /**
-         * @brief Finds a smoothed path with A* (8-way, never cutting blocked corners).
+         * @brief Finds a smoothed path with A* (8 directions, never cutting blocked corners).
          *
-         * An endpoint on a blocked cell is moved to an open cell nearby.  `out_points` receives up
-         * to `max_points` waypoints, without the starting point.  `out_complete` may be NULL; it
-         * is set to false when the path stops short of the goal, because the search limit or
-         * `max_points` was reached.
-         * @return The number of waypoints written; 0 when there is no path.
+         * An end on a blocked cell is moved to an open cell nearby.
+         * @return PLIB_OK, also when the search limit was reached and the path only gets closer
+         *     (`is_complete` is then false).  PLIB_ERROR_NOT_FOUND when there is no way, or both
+         *     ends share a cell without a clear line between them.  PLIB_ERROR_CAPACITY when the
+         *     path has more points than fit: the ones written are its start.
          */
-        int (*find_path)(plib_nav_grid_t *, Vector3 from, Vector3 to, Vector3 *out_points,
-                         int max_points, bool *out_complete);
+        plib_result_t (*find_path)(plib_navigation_grid_t *grid, plib_vec3_t from, plib_vec3_t to,
+                                   plib_navigation_path_t *out_path);
         /**
-         * @brief Cells visited by the last A* search.  Straight-line paths need no search and
-         * leave it unchanged.
+         * @brief Cells visited by the last A* search.  Straight paths need no search and leave it
+         * unchanged.
          */
-        int (*last_expansions)(const plib_nav_grid_t *);
-    } plib_navigation_api_t;
+        int32_t (*get_last_expansions)(const plib_navigation_grid_t *grid);
+    } plib_navigation_api_v2_t;
 
     /**
-     * @brief Descriptor of the navigation plugin.
+     * @brief The module's function table, for programs that link it in.
      *
-     * Add this descriptor to a petelib plugin registry, start the registry, and retrieve its API
-     * with `plib_plugin_get_api(..., "navigation", 1)`.
-     * @return The plugin descriptor.
+     * To let plugins find it: plib_core_publish_api(PLIB_NAVIGATION_API_NAME,
+     * PLIB_NAVIGATION_API_MAJOR, PLIB_NAVIGATION_API_MINOR, plib_navigation_get_api_v2()).
+     * @return The table.  Never NULL.
      */
-    const plib_plugin_desc_t *plib_navigation_plugin_descriptor(void);
+    const plib_navigation_api_v2_t *plib_navigation_get_api_v2(void);
 
 #ifdef __cplusplus
 }
 #endif
+
+#ifndef PETELIB_NO_DEPRECATED
+#include "petelib_navigation_v1.h"
 #endif
+
+#endif /* PETELIB_NAVIGATION_H */

@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "check.h"
 #include "petelib.h"
 
 #define TEST_PORT 47391

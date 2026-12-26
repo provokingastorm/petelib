@@ -30,6 +30,19 @@ Press the grave/tilde key to open or close the console. Try
 Arguments support single and double quotes. Command history is kept in memory
 for the current session, up to 32 entries.
 
+## The core
+
+`petelib_core.h` holds what every module shares: result codes, memory, the log, a
+clock, random streams and a list of function tables. Setting it up is optional:
+
+```c
+plib_core_init(NULL); /* or a plib_core_config_t with your own allocator and log */
+...
+plib_core_shutdown(); /* logs every allocation that was not released */
+```
+
+New modules follow [the interface rules](docs/interface-rules.md).
+
 ## Tests
 
 ```sh
