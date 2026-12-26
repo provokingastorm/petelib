@@ -174,6 +174,16 @@ static void test_behavior(void)
 /* Input                                                                      */
 /* ========================================================================== */
 
+/** @brief Notes what is asked for, and knows some German. */
+static const char *get_german_name(void *const user, const char *const id)
+{
+    char *const asked = (char *)user;
+
+    strcat(asked, id);
+    strcat(asked, ",");
+    return (strcmp(id, "space") == 0) ? "Leertaste" : (strcmp(id, "or") == 0) ? "oder" : (strcmp(id, "keypad") == 0) ? "Ziffernblock" : (strcmp(id, "pad_rt") == 0) ? "R\xC3\xBC" "ck" : NULL;
+}
+
 static void test_input(void)
 {
     const plib_input_api_t *const input = (const plib_input_api_t *)plib_plugin_find_api(&registry, PLIB_INPUT_API_NAME, 1, 0);
@@ -221,6 +231,21 @@ static void test_input(void)
     CHECK(input->format_binding(&full, text, sizeof(text)) == PLIB_OK && strcmp(text, "key:32 key:87 pad:7 axis:5:0.5") == 0);
     CHECK(input->parse_binding(text, &binding) == PLIB_OK && memcmp(&binding, &full, sizeof(full)) == 0);
     CHECK(input->describe_binding(&full, text, sizeof(text)) == PLIB_OK && strcmp(text, "Space or W or Pad A or Pad RT") == 0);
+
+    /* In the player's language; what the game doesn't name stays English. */
+    const plib_input_binding_t others = { .keys = { KEY_KP_5, KEY_LEFT_SHIFT, KEY_F5, KEY_MENU }, .pad_buttons = { GAMEPAD_BUTTON_LEFT_THUMB } };
+    char asked[256] = "";
+
+    CHECK(input->describe_binding_with(&full, get_german_name, asked, text, sizeof(text)) == PLIB_OK && strcmp(text, "Leertaste oder W oder Pad A oder R\xC3\xBC" "ck") == 0);
+    CHECK(strcmp(asked, "or,space,pad_a,pad_rt,") == 0);
+
+    asked[0] = '\0';
+
+    CHECK(input->describe_binding_with(&others, get_german_name, asked, text, sizeof(text)) == PLIB_OK && strncmp(text, "Ziffernblock 5 oder Left Shift oder F5 oder Key ", 48) == 0);
+    CHECK(strcmp(asked, "or,keypad,left_shift,key,pad_left_stick,") == 0);
+    CHECK(input->describe_binding_with(&full, NULL, NULL, text, sizeof(text)) == PLIB_OK && strcmp(text, "Space or W or Pad A or Pad RT") == 0);
+    CHECK(input->describe_binding_with(&full, get_german_name, asked, text, 12) == PLIB_ERROR_CAPACITY && text[0] == '\0');
+    CHECK(input->describe_binding_with(NULL, get_german_name, asked, text, sizeof(text)) == PLIB_ERROR_INVALID_ARGUMENT);
     CHECK(input->format_binding(&full, text, 8) == PLIB_ERROR_CAPACITY && text[0] == '\0');
     CHECK(input->parse_binding("", &binding) == PLIB_OK && binding.keys[0] == 0);
 

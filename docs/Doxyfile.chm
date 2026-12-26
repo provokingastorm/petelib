@@ -1,0 +1,16 @@
+# Pages for the Windows help file.  Run tools/make_reference.py, which also compiles them.
+@INCLUDE               = docs/Doxyfile
+HTML_OUTPUT            = reference_help
+GENERATE_HTMLHELP      = YES
+CHM_FILE               = ../petelib.chm
+TOC_EXPAND             = YES
+
+# The help viewer has its own contents, index and search, and is too old for the usual pages.
+GENERATE_TREEVIEW      = NO
+DISABLE_INDEX          = YES
+SEARCHENGINE           = NO
+HTML_COLORSTYLE        = LIGHT
+HTML_COPY_CLIPBOARD    = NO
+HTML_CODE_FOLDING      = NO
+HTML_DYNAMIC_MENUS     = NO
+MERMAID_RENDER_MODE    = CLI

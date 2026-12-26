@@ -1000,10 +1000,27 @@ static void draw_round(const game_t *const game)
     }
 }
 
+/** @brief "left_shift" and so on in the player's language; see plib_input_name_fn. */
+static const char *get_button_name(void *const user, const char *const id)
+{
+    const game_t *const game = (const game_t *)user;
+    char key[PLIB_TEXT_MAX_KEY];
+
+    snprintf(key, sizeof(key), "key.%s", id);
+
+    /* Not `get`: without a translation petelib's English name is better than "key.left_shift". */
+    return game->text_api->find(game->texts, game->text_api->get_language(game->texts), key);
+}
+
+void get_keys_text(const game_t *const game, const plib_input_binding_t *const binding, char *const out_text, const size_t capacity)
+{
+    game->input->describe_binding_with(binding, get_button_name, (void *)game, out_text, capacity);
+}
+
 static void get_settings_text(const game_t *const game, const int32_t row, char *const out_text, const size_t capacity)
 {
     static const char *const keys[] = { "settings.master", "settings.music", "settings.effects", "settings.left", "settings.right", "settings.language", "settings.back" };
-    char buttons[96] = "";
+    char buttons[128] = "";
     plib_input_binding_t binding;
     plib_text_argument_t value = { .name = "keys", .text = buttons };
 
@@ -1022,7 +1039,7 @@ static void get_settings_text(const game_t *const game, const int32_t row, char 
     else if (row < SETTINGS_LANGUAGE_ROW)
     {
         game->input->pad_get_binding(game->pad, row - SETTINGS_KEY_ROW, &binding);
-        game->input->describe_binding(&binding, buttons, sizeof(buttons));
+        get_keys_text(game, &binding, buttons, sizeof(buttons));
     }
 
     game->text_api->format(tr(game, keys[row]), &value, 1, out_text, capacity);
@@ -1222,7 +1239,7 @@ static bool find_modules(game_t *const game, const plib_plugin_context_v2_t *con
     game->assets_api = (const plib_assets_api_t *)find(context, PLIB_ASSETS_API_NAME, &is_complete);
     game->settings_api = (const plib_settings_api_t *)find(context, PLIB_SETTINGS_API_NAME, &is_complete);
     game->save_api = (const plib_save_api_t *)find(context, PLIB_SAVE_API_NAME, &is_complete);
-    game->input = (const plib_input_api_t *)find_version(context, PLIB_INPUT_API_NAME, 2, &is_complete);
+    game->input = (const plib_input_api_t *)find_version(context, PLIB_INPUT_API_NAME, 3, &is_complete);
     game->console_api = (const plib_console_api_t *)find(context, PLIB_CONSOLE_API_NAME, &is_complete);
     game->crash = (const plib_crash_api_t *)find(context, PLIB_CRASH_API_NAME, &is_complete);
     game->aseprite = (const plib_aseprite_api_t *)find(context, PLIB_ASEPRITE_API_NAME, &is_complete);

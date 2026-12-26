@@ -206,6 +206,9 @@ typedef struct game_s
     self_test_t test;
 } game_t;
 
+/** @brief A button's keys for the settings screen, in the player's language. */
+void get_keys_text(const game_t *game, const plib_input_binding_t *binding, char *out_text, size_t capacity);
+
 /** @brief Plays one frame of the self test: feeds the pad, checks the game.  See --self-test. */
 void run_self_test(game_t *game);
 

@@ -3,12 +3,15 @@
  * @brief The input mapper as a plugin (see petelib_input_api.h).
  */
 
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "petelib_input.h"
 #include "petelib_internal.h"
+
+#define MAX_NAME 64 /**< of a key or gamepad button */
 
 struct plib_input_pad_s
 {
@@ -379,7 +382,39 @@ static plib_result_t parse_binding(const char *text, plib_input_binding_t *const
     return PLIB_OK;
 }
 
-static void get_key_name(const int key, char *const out_name, const size_t capacity)
+typedef struct namer_s
+{
+    plib_input_name_fn get_name; /**< NULL for the English names */
+    void *user;
+} namer_t;
+
+/** @brief The game's name for something, or the English one. */
+static const char *get_name(const namer_t *const namer, const char *const english)
+{
+    char id[MAX_NAME];
+    size_t length = 0;
+
+    if (namer->get_name == NULL)
+    {
+        return english;
+    }
+
+    for (; english[length] != '\0' && length + 1 < sizeof(id); ++length)
+    {
+        const char character = english[length];
+
+        id[length] = (character == ' ') ? '_' : (char)tolower((unsigned char)character);
+    }
+
+    id[length] = '\0';
+
+    const char *const name = namer->get_name(namer->user, id);
+
+    return (name != NULL) ? name : english;
+}
+
+/** @brief The name of a key.  `number` has room for one that is made here. */
+static const char *get_key_name(const namer_t *const namer, const int key, char *const number, const size_t capacity)
 {
     static const struct
     {
@@ -397,27 +432,28 @@ static void get_key_name(const int key, char *const out_name, const size_t capac
     {
         if (names[index].key == key)
         {
-            snprintf(out_name, capacity, "%s", names[index].name);
-            return;
+            return get_name(namer, names[index].name);
         }
     }
 
     if (key >= KEY_F1 && key <= KEY_F12)
     {
-        snprintf(out_name, capacity, "F%d", key - KEY_F1 + 1);
+        snprintf(number, capacity, "F%d", key - KEY_F1 + 1);
     }
     else if (key >= KEY_KP_0 && key <= KEY_KP_9)
     {
-        snprintf(out_name, capacity, "Keypad %d", key - KEY_KP_0);
+        snprintf(number, capacity, "%s %d", get_name(namer, "Keypad"), key - KEY_KP_0);
     }
     else if (key > ' ' && key < 127)
     {
-        snprintf(out_name, capacity, "%c", key);
+        snprintf(number, capacity, "%c", key);
     }
     else
     {
-        snprintf(out_name, capacity, "Key %d", key);
+        snprintf(number, capacity, "%s %d", get_name(namer, "Key"), key);
     }
+
+    return number;
 }
 
 static const char *get_pad_name(const int button)
@@ -427,10 +463,12 @@ static const char *get_pad_name(const int button)
     return (button > 0 && button <= LAST_PAD_BUTTON) ? names[button] : names[0];
 }
 
-static plib_result_t describe_binding(const plib_input_binding_t *const binding, char *const out_text, const size_t capacity)
+static plib_result_t describe_binding_with(const plib_input_binding_t *const binding, const plib_input_name_fn get_own_name, void *const user, char *const out_text, const size_t capacity)
 {
     static const char *const axis_names[LAST_AXIS + 1] = { "Pad Stick Right", "Pad Stick Down", "Pad Right Stick Right", "Pad Right Stick Down", "Pad LT", "Pad RT" };
-    char word[32];
+    const namer_t namer = { get_own_name, user };
+    char number[MAX_NAME];
+    char separator[MAX_NAME];
     bool is_complete = true;
 
     if (out_text == NULL || capacity == 0)
@@ -445,13 +483,15 @@ static plib_result_t describe_binding(const plib_input_binding_t *const binding,
         return PLIB_ERROR_INVALID_ARGUMENT;
     }
 
+    snprintf(separator, sizeof(separator), " %s ", get_name(&namer, "or"));
+
     for (int slot = 0; slot < PLIB_INPUT_MAX_KEYS; ++slot)
     {
         if (binding->keys[slot] != KEY_NULL)
         {
-            get_key_name(binding->keys[slot], word, sizeof(word));
+            const char *const name = get_key_name(&namer, binding->keys[slot], number, sizeof(number));
 
-            is_complete = add_word(out_text, capacity, " or ", word) && is_complete;
+            is_complete = add_word(out_text, capacity, separator, name) && is_complete;
         }
     }
 
@@ -459,13 +499,13 @@ static plib_result_t describe_binding(const plib_input_binding_t *const binding,
     {
         if (binding->pad_buttons[slot] != GAMEPAD_BUTTON_UNKNOWN)
         {
-            is_complete = add_word(out_text, capacity, " or ", get_pad_name(binding->pad_buttons[slot])) && is_complete;
+            is_complete = add_word(out_text, capacity, separator, get_name(&namer, get_pad_name(binding->pad_buttons[slot]))) && is_complete;
         }
     }
 
     if (binding->pad_axis_threshold > 0.0f && binding->pad_axis >= 0 && binding->pad_axis <= LAST_AXIS)
     {
-        is_complete = add_word(out_text, capacity, " or ", axis_names[binding->pad_axis]) && is_complete;
+        is_complete = add_word(out_text, capacity, separator, get_name(&namer, axis_names[binding->pad_axis])) && is_complete;
     }
 
     if (!is_complete)
@@ -475,6 +515,11 @@ static plib_result_t describe_binding(const plib_input_binding_t *const binding,
     }
 
     return PLIB_OK;
+}
+
+static plib_result_t describe_binding(const plib_input_binding_t *const binding, char *const out_text, const size_t capacity)
+{
+    return describe_binding_with(binding, NULL, NULL, out_text, capacity);
 }
 
 static plib_result_t get_pointer(plib_input_pointer_t *const out_pointer)
@@ -519,6 +564,7 @@ static const plib_input_api_t input_api = {
     .describe_binding = describe_binding,
     .get_pointer = get_pointer,
     .pad_get_sample = pad_get_sample,
+    .describe_binding_with = describe_binding_with,
 };
 
 PLIB_INTERNAL_DEFINE_PLUGIN(input, INPUT, input_api, NULL, 0)

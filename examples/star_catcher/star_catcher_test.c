@@ -164,10 +164,14 @@ void run_self_test(game_t *const game)
             if (test->frame == 21)
             {
                 plib_input_binding_t binding;
+                char keys[128];
 
                 game->input->pad_get_binding(game->pad, BUTTON_LEFT, &binding);
                 expect(game, binding.keys[0] == 74 && binding.keys[1] == 0, "the new key was not used");
                 expect(game, strcmp(game->text_api->get(game->texts, "title.play"), "Spielen") == 0, "the texts are not in German");
+                game->input->pad_get_binding(game->pad, BUTTON_RIGHT, &binding);
+                get_keys_text(game, &binding, keys, sizeof(keys));
+                expect(game, strcmp(keys, "Rechts oder D oder Pad rechts") == 0, "the keys are not in German");
                 expect(game, game->text_api->get_missing(game->texts, "de", 0) == NULL, "a German text is missing");
                 expect(game, game->screen == SCREEN_PAUSED && game->round.score == test->score_seen, "the pause did not hold the game");
 

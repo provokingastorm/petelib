@@ -15,7 +15,8 @@ The first version with a promise: what works with 1.0 keeps working in every lat
 - **Function tables** for every module, without raylib types, with result codes and memory
   from one place (`petelib_core.h`).
 - **Modules:** jobs, sound mixer, background assets, saves, settings and crash reports.
-- **Input:** one pad per player, changeable keys, mouse and touch.
+- **Input:** one pad per player, changeable keys with names in any language, mouse and
+  touch.
 - **Navigation 2:** clear results, partial paths and no limit of 8,192 cells.
 - **Tools:** a live view of behavior trees and a profiler, on screen or as a trace file.
 - **Messages** between plugins, and panels of any size from Aseprite slices.

@@ -23,8 +23,8 @@ extern "C"
 
 #define PLIB_INPUT_API_NAME "plib.input"
 #define PLIB_INPUT_API_MAJOR 1
-#define PLIB_INPUT_API_MINOR 2
-#define PLIB_INPUT_MAX_BINDING_TEXT 96 /**< room for any binding as text */
+#define PLIB_INPUT_API_MINOR 3
+#define PLIB_INPUT_MAX_BINDING_TEXT 96 /**< room for any binding as text, with the English names */
 
 #define PLIB_INPUT_MAX_BUTTONS 32
 #define PLIB_INPUT_MAX_KEYS 4
@@ -93,6 +93,24 @@ extern "C"
         int32_t touch_count; /**< fingers on the screen */
     } plib_input_pointer_t;
 
+    /**
+     * @brief The game's own name for a key or gamepad button, for example from petelib_text_api.h.
+     *
+     * The ids are the English names of `describe_binding` in lower case, with _ for a space:
+     * - space, escape, enter, tab, backspace, insert, delete, left, right, up, down, page_up,
+     *   page_down, home, end, caps_lock, left_shift, left_ctrl, left_alt, right_shift,
+     *   right_ctrl, right_alt, keypad_enter
+     * - pad_up, pad_right, pad_down, pad_left, pad_a, pad_b, pad_x, pad_y, pad_lb, pad_lt, pad_rb,
+     *   pad_rt, pad_back, pad_guide, pad_start, pad_left_stick, pad_right_stick (both pressed)
+     * - pad_stick_right, pad_stick_down, pad_right_stick_right, pad_right_stick_down
+     * - keypad and key: a number follows, as in "Keypad 5"
+     * - or: the word between two of them
+     *
+     * Letters, digits, signs and F1 to F12 are not asked for.
+     * @return The name, valid until the next call, or NULL for the English one.
+     */
+    typedef const char *(*plib_input_name_fn)(void *user, const char *id);
+
     typedef struct plib_input_api_s
     {
         uint32_t struct_size;
@@ -135,6 +153,15 @@ extern "C"
 
         /** @brief The sample that `pad_poll` or `pad_apply` used last, to record it. */
         plib_result_t (*pad_get_sample)(const plib_input_pad_t *pad, plib_input_sample_t *out_sample);
+
+        /* Since version 1.3. */
+
+        /**
+         * @brief Like `describe_binding`, with your names, for other languages.
+         * @param get_name NULL for the English names.
+         * @return PLIB_ERROR_CAPACITY when it doesn't fit, which depends on your names.
+         */
+        plib_result_t (*describe_binding_with)(const plib_input_binding_t *binding, plib_input_name_fn get_name, void *user, char *out_text, size_t capacity);
     } plib_input_api_t;
 
     /** @brief The table, for programs that don't use the plugin registry.  Never NULL. */

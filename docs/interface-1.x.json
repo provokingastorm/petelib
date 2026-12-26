@@ -1175,7 +1175,8 @@
    "plib_result_t(*parse_binding)(const char*text,plib_input_binding_t*out_binding)",
    "plib_result_t(*describe_binding)(const plib_input_binding_t*binding,char*out_text,size_t capacity)",
    "plib_result_t(*get_pointer)(plib_input_pointer_t*out_pointer)",
-   "plib_result_t(*pad_get_sample)(const plib_input_pad_t*pad,plib_input_sample_t*out_sample)"
+   "plib_result_t(*pad_get_sample)(const plib_input_pad_t*pad,plib_input_sample_t*out_sample)",
+   "plib_result_t(*describe_binding_with)(const plib_input_binding_t*binding,plib_input_name_fn get_name,void*user,char*out_text,size_t capacity)"
   ],
   "plib_jobs_config_t": [
    "uint32_t struct_size",
@@ -1816,6 +1817,7 @@
   "plib_hot_module_entry_fn": "typedef const void*(*plib_hot_module_entry_fn)(void)",
   "plib_hot_module_accept_fn": "typedef bool(*plib_hot_module_accept_fn)(const void*api,void*user)",
   "plib_input_pad_t": "typedef struct plib_input_pad_s plib_input_pad_t",
+  "plib_input_name_fn": "typedef const char*(*plib_input_name_fn)(void*user,const char*id)",
   "plib_jobs_t": "typedef struct plib_jobs_s plib_jobs_t",
   "plib_job_t": "typedef uint64_t plib_job_t",
   "plib_job_fn": "typedef void(*plib_job_fn)(void*user)",
@@ -1843,7 +1845,7 @@
   "PLIB_CROWD_API": 0,
   "PLIB_DEVTOOLS_API": 1,
   "PLIB_GAME_API": 0,
-  "PLIB_INPUT_API": 2,
+  "PLIB_INPUT_API": 3,
   "PLIB_JOBS_API": 0,
   "PLIB_MESSAGES_API": 0,
   "PLIB_NAVIGATION_API": 1,

@@ -392,6 +392,8 @@ tells you where the inside is, for your text.
 `petelib_input_api.h` turns the keyboard and gamepads into one virtual pad per player.
 Players can change their keys: `detect_binding` waits for the next key,
 `format_binding` makes a text for the settings file, and `describe_binding` one to show.
+`describe_binding_with` takes the names from your game, for other languages:
+`examples/star_catcher` keeps them in its text file.
 Call `pad_poll` once per frame and `pad_end_step` after each simulation step.
 
 ### Record and replay
@@ -827,7 +829,10 @@ The headers in `src` document every function. To make web pages from them, insta
 doxygen docs/Doxyfile
 ```
 
-Then open `build/reference/html/index.html`.
+Then open `build/reference/index.html`.
+
+On Windows, `python tools/make_reference.py` in petelib's repository also makes a help file,
+`build/petelib.chm`. It needs Microsoft's HTML Help Workshop.
 
 [compatibility.md](compatibility.md) says what stays the same in later versions, and what
 support you can expect.
