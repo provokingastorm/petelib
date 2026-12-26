@@ -1,6 +1,6 @@
 /**
  * @file test_fuzz.c
- * @brief Feeds damaged .ase files and packets to the readers.
+ * @brief Feeds damaged .ase files, packets, saves, settings and key bindings to the readers.
  *
  * A pass means nothing crashed, so build it with PETELIB_SANITIZE to also
  * catch reads and writes that are out of bounds without crashing.
@@ -17,6 +17,7 @@
 
 #include "ase_writer.h"
 #include "petelib.h"
+#include "petelib_os.h"
 
 #define DEFAULT_RUNS 200000
 #define DEFAULT_SEED 12345u
@@ -26,6 +27,9 @@
 #define MAX_PIXELS (1LL << 22)  /* larger pictures are loaded but not drawn */
 #define PACKET_SIZE 64
 #define PACKET_READS 30
+#define FILE_RUNS 500 /* one run in so many also goes through a file, which is slow */
+#define SAVE_PATH "petelib_fuzz.sav"
+#define SETTINGS_PATH "petelib_fuzz.txt"
 
 static unsigned int random_state = DEFAULT_SEED;
 
@@ -197,12 +201,129 @@ static void read_packet(const unsigned char *const bytes, const int size)
     }
 }
 
+/** @brief Text that is almost right: pieces of valid lines in any order, and some noise. */
+static size_t make_text(char *const text, const size_t capacity)
+{
+    static const char *const pieces[] = { "volume", "name", " = ", "=", "\n", "\r\n", "#", "0.5", "-1e999", "nan", "on", "key:", "pad:", "axis:", "65", "7", "5:0.5", " ", "99999999999999999999", "\xEF\xBB\xBF", "a.b-c_d" };
+    const int count = random_below(24);
+    size_t length = 0;
+
+    for (int index = 0; index < count; ++index)
+    {
+        const char *const piece = pieces[random_below((int)(sizeof(pieces) / sizeof(pieces[0])))];
+        const size_t size = strlen(piece);
+
+        if (length + size + 2 < capacity)
+        {
+            memcpy(text + length, piece, size);
+            length += size;
+        }
+
+        if (random_below(8) == 0 && length + 1 < capacity)
+        {
+            text[length++] = (char)random_below(256);
+        }
+    }
+
+    text[length] = '\0';
+    return length;
+}
+
+static void read_binding(void)
+{
+    const plib_input_api_t *const input = plib_input_get_api();
+    plib_input_binding_t binding;
+    plib_input_binding_t again;
+    char text[PLIB_INPUT_MAX_BINDING_TEXT];
+
+    make_text(text, sizeof(text));
+
+    /* Whatever is accepted can be written and read again. */
+    if (input->parse_binding(text, &binding) == PLIB_OK && (input->format_binding(&binding, text, sizeof(text)) != PLIB_OK || input->parse_binding(text, &again) != PLIB_OK || memcmp(again.keys, binding.keys, sizeof(binding.keys)) != 0))
+    {
+        printf("fuzz: the binding \"%s\" changed\n", text);
+        exit(1);
+    }
+}
+
+static void read_settings(void)
+{
+    const plib_settings_api_t *const api = plib_settings_get_api();
+    const plib_setting_config_t volume = { .struct_size = sizeof(volume), .name = "volume", .type = PLIB_SETTING_FLOAT, .maximum = 1.0 };
+    const plib_setting_config_t name = { .struct_size = sizeof(name), .name = "name", .type = PLIB_SETTING_TEXT };
+    plib_settings_t *settings = NULL;
+    char text[512];
+    const size_t size = make_text(text, sizeof(text));
+
+    if (api->create(plib_core_get_api(), &settings) != PLIB_OK)
+    {
+        return;
+    }
+
+    plib_os_write_file(SETTINGS_PATH, text, size);
+    api->add(settings, &volume);
+    api->load(settings, SETTINGS_PATH);
+    api->add(settings, &name);
+
+    const double value = api->get_number(settings, "volume");
+
+    if (!(value >= 0.0 && value <= 1.0) || api->save(settings, SETTINGS_PATH) != PLIB_OK || api->load(settings, SETTINGS_PATH) != PLIB_OK || api->get_number(settings, "volume") != value)
+    {
+        printf("fuzz: the settings came back changed\n");
+        exit(1);
+    }
+
+    api->destroy(settings);
+}
+
+/** @brief A damaged save must be refused, or be the same save. */
+static void read_save(const buffer_t *const good)
+{
+    const plib_save_api_t *const api = plib_save_get_api();
+    plib_save_data_t save = { .struct_size = sizeof(save) };
+    size_t size = 0;
+    unsigned char *const bytes = make_damaged_copy(good, &size);
+    const bool is_same = size == good->size && memcmp(bytes, good->data, size) == 0;
+
+    plib_os_write_file(SAVE_PATH, bytes, size);
+
+    if ((api->read(plib_core_get_api(), SAVE_PATH, "fuzz", &save) == PLIB_OK) != is_same)
+    {
+        printf("fuzz: a damaged save was accepted, or a good one refused\n");
+        exit(1);
+    }
+
+    api->release(plib_core_get_api(), &save);
+    free(bytes);
+}
+
+/** @brief The bytes of a valid save file. */
+static bool build_save(buffer_t *const buffer)
+{
+    static const char contents[] = "level 7, 1200 coins, a sword and a cheese";
+    const plib_save_write_t save = { .struct_size = sizeof(save), .path = SAVE_PATH, .kind = "fuzz", .version = 3, .data = contents, .size = sizeof(contents) };
+    void *data = NULL;
+
+    memset(buffer, 0, sizeof(*buffer));
+    return plib_save_get_api()->write(plib_core_get_api(), &save) == PLIB_OK && plib_os_read_file(plib_core_get_api(), "fuzz", SAVE_PATH, 1000, &data, &buffer->size) == PLIB_OK && (buffer->data = data) != NULL && plib_os_remove_file(SAVE_PATH);
+}
+
+static void log_nothing(void *const user, const plib_log_level_t level, const char *const module, const char *const message)
+{
+    (void)user;
+    (void)level;
+    (void)module;
+    (void)message;
+}
+
 int main(const int argc, char **const argv)
 {
     const double seconds = (argc > 1) ? atof(argv[1]) : 0.0;
     const unsigned int seed = (argc > 2) ? (unsigned int)strtoul(argv[2], NULL, 10) : DEFAULT_SEED;
     const double end = plib_net_time_seconds() + seconds;
+    const plib_core_config_t core_config = { .struct_size = sizeof(core_config), .log = log_nothing };
     buffer_t docs[DOC_COUNT];
+    buffer_t good_save;
     long runs = 0;
     long accepted = 0;
 
@@ -211,6 +332,12 @@ int main(const int argc, char **const argv)
     random_state = (seed != 0) ? seed : DEFAULT_SEED; /* 0 would stay 0 */
     printf("fuzz: seed %u\n", random_state);
     fflush(stdout);
+
+    if (plib_core_init(&core_config) != PLIB_OK || !build_save(&good_save))
+    {
+        printf("fuzz: the save could not be made\n");
+        return 1;
+    }
 
     build_rgba_doc(&docs[0]);
     build_tilemap_doc(&docs[1]);
@@ -231,6 +358,13 @@ int main(const int argc, char **const argv)
 
         read_packet(bytes, (size < PACKET_SIZE) ? (int)size : PACKET_SIZE);
         free(bytes);
+        read_binding();
+
+        if (runs % FILE_RUNS == 0)
+        {
+            read_settings();
+            read_save(&good_save);
+        }
 
         runs += 1;
     }
@@ -240,6 +374,9 @@ int main(const int argc, char **const argv)
         free(docs[index].data);
     }
 
+    plib_core_get_api()->release(good_save.data);
+    plib_save_get_api()->remove(SAVE_PATH);
+    plib_os_remove_file(SETTINGS_PATH);
     printf("fuzz: %ld runs, %ld files accepted\n", runs, accepted);
 
     /* None or all accepted would mean the files are not testing anything. */

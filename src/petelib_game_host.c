@@ -14,8 +14,10 @@
 #include "petelib_game.h"
 #include "petelib_plugin.h"
 
-#ifndef PLIB_GAME_MODULE_FILE
-#error Define PLIB_GAME_MODULE_FILE to the shared game library's file name.
+#if defined(PLIB_PLUGIN_STATIC_ENTRY)
+const void *PLIB_PLUGIN_STATIC_ENTRY(void); /**< the game, compiled into this program */
+#elif !defined(PLIB_GAME_MODULE_FILE)
+#error Define PLIB_GAME_MODULE_FILE to the file name of the shared game library.
 #endif
 
 #define GAME_HOST_NAME "game host"
@@ -133,22 +135,48 @@ static int run_frames(const plib_plugin_t *const game)
     return 0;
 }
 
+static plib_plugin_t *add_game(const char *const program_folder)
+{
+#if defined(PLIB_PLUGIN_STATIC_ENTRY)
+    (void)program_folder;
+    return plib_plugin_add_static_v2(&registry, (const plib_plugin_desc_v2_t *)PLIB_PLUGIN_STATIC_ENTRY());
+#else
+    char path[GAME_HOST_MAX_PATH * 2];
+
+    snprintf(path, sizeof(path), "%s%s", program_folder, PLIB_GAME_MODULE_FILE);
+    return plib_plugin_add_library(&registry, path, true);
+#endif
+}
+
 int main(const int argc, char **const argv)
 {
+    char program_folder[GAME_HOST_MAX_PATH];
+    char assets_folder[GAME_HOST_MAX_PATH + sizeof("assets")];
     plib_game_host_t host = {
         .struct_size = sizeof(host),
         .argument_count = argc,
         .arguments = argv,
         .open_window = open_window,
+        .folder = program_folder,
+        .assets_folder = assets_folder,
+#if !defined(PETELIB_NO_HOT_RELOAD)
+        .is_development = true,
+#endif
     };
-    char path[GAME_HOST_MAX_PATH];
     int exit_code = 1;
 
-    snprintf(path, sizeof(path), "%s%s", GetApplicationDirectory(), PLIB_GAME_MODULE_FILE);
+    snprintf(program_folder, sizeof(program_folder), "%s", GetApplicationDirectory());
+
+#if defined(PLIB_GAME_ASSETS_FOLDER)
+    snprintf(assets_folder, sizeof(assets_folder), "%s", PLIB_GAME_ASSETS_FOLDER);
+#else
+    snprintf(assets_folder, sizeof(assets_folder), "%sassets", program_folder);
+#endif
+
     memset(&current, 0, sizeof(current));
     plib_plugin_registry_init(&registry, &host, NULL, 0);
 
-    const plib_plugin_t *const game = plib_builtin_add_all(&registry) ? plib_plugin_add_library(&registry, path, true) : NULL;
+    const plib_plugin_t *const game = plib_builtin_add_all(&registry) ? add_game(program_folder) : NULL;
 
     if (game == NULL)
     {

@@ -23,7 +23,8 @@ extern "C"
 
 #define PLIB_INPUT_API_NAME "plib.input"
 #define PLIB_INPUT_API_MAJOR 1
-#define PLIB_INPUT_API_MINOR 0
+#define PLIB_INPUT_API_MINOR 1
+#define PLIB_INPUT_MAX_BINDING_TEXT 96 /**< room for any binding as text */
 
 #define PLIB_INPUT_MAX_BUTTONS 32
 #define PLIB_INPUT_MAX_KEYS 4
@@ -77,6 +78,21 @@ extern "C"
         plib_vec2_t stick;    /**< 0 inside the deadzone */
     } plib_input_sample_t;
 
+    /** @brief The mouse, or the first finger on a touch screen. */
+    typedef struct plib_input_pointer_s
+    {
+        uint32_t struct_size; /**< set it before the call */
+        plib_vec2_t position; /**< in window pixels */
+        plib_vec2_t movement; /**< since the last frame */
+        float wheel;
+        bool is_held;
+        bool is_pressed;  /**< this frame */
+        bool is_released; /**< this frame */
+        bool is_second_held; /**< the right button */
+        bool is_second_pressed;
+        int32_t touch_count; /**< fingers on the screen */
+    } plib_input_pointer_t;
+
     typedef struct plib_input_api_s
     {
         uint32_t struct_size;
@@ -96,6 +112,24 @@ extern "C"
         bool (*is_held)(const plib_input_pad_t *pad, int32_t button);
         bool (*is_using_gamepad)(const plib_input_pad_t *pad); /**< for button prompts */
         plib_vec2_t (*get_move)(const plib_input_pad_t *pad); /**< -1 .. 1, y down */
+
+        /* Since version 1.1. */
+
+        /**
+         * @brief What was pressed this frame, for a "press a button" menu.
+         *
+         * Fills in one key, gamepad button or trigger of `out_binding`.
+         * @param gamepad_mask Which gamepads count, as in the config.
+         * @return PLIB_ERROR_NOT_FOUND when nothing was pressed: ask again next frame.
+         */
+        plib_result_t (*detect_binding)(uint32_t gamepad_mask, plib_input_binding_t *out_binding);
+        /** @brief A binding as text for a settings file, for example "key:32 pad:7". */
+        plib_result_t (*format_binding)(const plib_input_binding_t *binding, char *out_text, size_t capacity);
+        /** @brief Reads such a text.  @return PLIB_ERROR_CORRUPT_DATA when it is something else. */
+        plib_result_t (*parse_binding)(const char *text, plib_input_binding_t *out_binding);
+        /** @brief A binding for players to read, for example "Space or Pad A".  US key names. */
+        plib_result_t (*describe_binding)(const plib_input_binding_t *binding, char *out_text, size_t capacity);
+        plib_result_t (*get_pointer)(plib_input_pointer_t *out_pointer);
     } plib_input_api_t;
 
     /** @brief The table, for programs that don't use the plugin registry.  Never NULL. */

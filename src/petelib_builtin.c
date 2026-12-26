@@ -6,12 +6,18 @@
 #include "petelib_builtin.h"
 
 #include "petelib_aseprite_api.h"
+#include "petelib_assets_api.h"
+#include "petelib_audio_api.h"
 #include "petelib_behavior_api.h"
 #include "petelib_console_api.h"
+#include "petelib_crash_api.h"
 #include "petelib_devtools_api.h"
 #include "petelib_input_api.h"
+#include "petelib_jobs_api.h"
 #include "petelib_navigation.h"
 #include "petelib_net_api.h"
+#include "petelib_save_api.h"
+#include "petelib_settings_api.h"
 #include "petelib_synth_api.h"
 #include "petelib_ui_api.h"
 
@@ -28,6 +34,12 @@ bool plib_builtin_add_all(plib_plugin_registry_t *const registry)
         plib_synth_get_plugin_desc(),
         plib_net_get_plugin_desc(),
         plib_ui_get_plugin_desc(),
+        plib_jobs_get_plugin_desc(),
+        plib_save_get_plugin_desc(),
+        plib_settings_get_plugin_desc(),
+        plib_audio_get_plugin_desc(),
+        plib_assets_get_plugin_desc(),
+        plib_crash_get_plugin_desc(),
 #ifndef PETELIB_NO_DEVTOOLS
         plib_devtools_get_plugin_desc(),
 #endif

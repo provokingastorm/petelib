@@ -5,7 +5,8 @@
  * A game is an ordinary version 2 plugin (see petelib_plugin.h) called
  * #PLIB_GAME_PLUGIN_NAME.  Its state block is the whole game, its function
  * table is a plib_game_api_t, and its context's `host` is a plib_game_host_t.
- * petelib_add_game_host in CMake builds the program that runs it.
+ * petelib_add_game in CMake builds the program: with the game as a library that
+ * reloads, or, with PETELIB_HOT_RELOAD off, as one program to ship.
  *
  * @code{.c}
  * static plib_result_t start(const plib_plugin_context_v2_t *context)
@@ -48,7 +49,7 @@ extern "C"
 {
 #endif
 
-#define PLIB_GAME_PLUGIN_NAME "game"
+#define PLIB_GAME_PLUGIN_NAME "game" /**< the name the host looks for */
 #define PLIB_GAME_API_MAJOR 1
 #define PLIB_GAME_API_MINOR 0
 #define PLIB_GAME_MAX_TITLE 128
@@ -82,6 +83,10 @@ extern "C"
          * @return PLIB_ERROR_PLATFORM if the window can't be opened.
          */
         plib_result_t (*open_window)(const plib_game_config_t *config);
+
+        const char *folder;        /**< where the program is; ends with a slash */
+        const char *assets_folder; /**< see petelib_add_game in CMakeLists.txt */
+        bool is_development;       /**< false in a shipping build: don't watch files */
     } plib_game_host_t;
 
     /** @brief The game's function table. */

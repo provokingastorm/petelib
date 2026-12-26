@@ -28,6 +28,8 @@
 #define CORE_MODULE_NAME "core"
 #define CORE_DEFAULT_ALIGNMENT 16
 #define CORE_MESSAGE_SIZE 160
+#define CORE_RECENT_LINES 32 /**< a power of two, so that the count may wrap */
+#define CORE_RECENT_LINE_SIZE 200
 #define CORE_MAX_SIZE (SIZE_MAX / 2)
 
 /** @brief Sits right before the memory a module gets. */
@@ -53,12 +55,14 @@ static plib_core_config_t settings;
 static block_t *first_block = NULL;
 static plib_core_memory_stats_t stats;
 static published_api_t published[PLIB_CORE_MAX_APIS];
+static char recent_lines[CORE_RECENT_LINES][CORE_RECENT_LINE_SIZE];
+static uint32_t recent_count = 0;
 
 /* ========================================================================== */
 /* Lock                                                                       */
 /* ========================================================================== */
 
-/* Guards the block list and the numbers.  Held for a few instructions, or for
+/* Guards the block list, the numbers and the recent log lines.  Held for a few instructions, or for
  * one call of the host's memory hooks. */
 #if defined(_WIN32)
 static volatile LONG memory_lock = 0;
@@ -145,14 +149,20 @@ static void core_log(const plib_log_level_t level, const char *const module, con
     static const char *const level_names[] = { "DEBUG", "INFO", "WARNING", "ERROR" };
     const char *const safe_module = (module != NULL) ? module : "?";
     const char *const safe_message = (message != NULL) ? message : "";
+    const bool is_known = level >= PLIB_LOG_DEBUG && level <= PLIB_LOG_ERROR;
+
+    lock_memory();
+    snprintf(recent_lines[recent_count % CORE_RECENT_LINES], CORE_RECENT_LINE_SIZE, "%s: %s: %s", is_known ? level_names[level] : "?", safe_module, safe_message);
+
+    recent_count += 1;
+
+    unlock_memory();
 
     if (settings.log != NULL)
     {
         settings.log(settings.user, level, safe_module, safe_message);
         return;
     }
-
-    const bool is_known = level >= PLIB_LOG_DEBUG && level <= PLIB_LOG_ERROR;
 
     fprintf(stderr, "%s: %s: %s\n", is_known ? level_names[level] : "?", safe_module, safe_message);
 }
@@ -375,6 +385,16 @@ size_t plib_core_shutdown(void)
     }
 
     return stats.blocks;
+}
+
+const char *plib_core_get_recent_log(const int32_t age)
+{
+    if (age < 0 || age >= CORE_RECENT_LINES || (uint32_t)age >= recent_count)
+    {
+        return NULL;
+    }
+
+    return recent_lines[(recent_count - 1 - (uint32_t)age) % CORE_RECENT_LINES];
 }
 
 const plib_core_api_t *plib_core_get_api(void)

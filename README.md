@@ -48,6 +48,31 @@ plib_core_shutdown(); /* logs every allocation that was not released */
 
 New modules follow [the interface rules](docs/interface-rules.md).
 
+## What a whole game needs
+
+| Module | For |
+|---|---|
+| `petelib_assets_api.h` | Files loaded in the background. Save a picture in Aseprite and the running game shows it. |
+| `petelib_audio_api.h` | Sound and music: volume groups, fades, limits, priorities |
+| `petelib_input_api.h` | One pad per player, changeable keys, mouse and touch |
+| `petelib_settings_api.h` | Settings for menus, a text file and the console |
+| `petelib_save_api.h` | Saves with a version, a checksum and a backup |
+| `petelib_jobs_api.h` | Work on other threads |
+| `petelib_crash_api.h` | Crash reports |
+
+[examples/star_catcher](examples/star_catcher) uses all of them in a small complete
+game: menus, music, changeable keys, a saved best score and sprites from Aseprite. To
+build it as a game to ship:
+
+```sh
+cmake -S . -B build-ship -DPETELIB_HOT_RELOAD=OFF
+cmake --build build-ship --config Release
+```
+
+The result is in `build-ship/ship/star_catcher`. To change its code while it runs,
+configure with `-DBUILD_SHARED_LIBS=ON` instead, start `star_catcher` from `bin`, and
+build again after a change.
+
 ## Tests
 
 ```sh
@@ -61,13 +86,14 @@ GitHub runs the same tests on Windows, Linux and macOS for every push to
 
 | CMake option | Effect |
 |---|---|
-| `PETELIB_BUILD_TESTS` | Builds the tests. Off when a game includes petelib. |
+| `PETELIB_BUILD_TESTS` | Builds the tests and the example. Off when a game includes petelib. |
+| `PETELIB_HOT_RELOAD` | Turn it off for a build to ship. See [a game to ship](docs/interface-rules.md#a-game-to-ship). |
 | `PETELIB_WARNINGS_AS_ERRORS` | Fails the build on any warning in petelib. |
 | `PETELIB_SANITIZE` | `address` finds memory errors; GCC and Clang also take `address,undefined`. Use a Release build with Visual Studio. |
 | `PETELIB_MERCIA_DIR` | Folder with the Mercia `.ase` files, for the checks and demo that use them. |
 
-`petelib_test_fuzz <seconds> <seed>` feeds damaged files and packets to the
-readers for as long as you like. To repeat a failure, pass the seed it printed.
+`petelib_test_fuzz <seconds> <seed>` feeds damaged files, packets, saves and settings to
+the readers for as long as you like. To repeat a failure, pass the seed it printed.
 
 ## Plugins and hot reload
 
@@ -95,8 +121,8 @@ plib_plugin_update_all(&plugins, GetFrameTime());
 petelib's own modules are plugins too. `plib_builtin_add_all(&plugins)` adds them, and
 `context->find_api` hands their function tables to yours.
 
-With `petelib_add_game_host(host game)` in CMake, the whole game is a plugin: change
-its code, rebuild, and go on playing. The window stays open. Games that use
+With `petelib_add_game(my_game SOURCES main.c ASSETS assets)` in CMake, the whole game is
+a plugin: change its code, rebuild, and go on playing. The window stays open. Games that use
 `petelib_game.h` also keep their state; games on the older `petelib_game_module.h`
 start over.
 

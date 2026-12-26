@@ -220,7 +220,11 @@ static void test_missing_library(void)
 
     plib_plugin_registry_init(&registry, &host, NULL, 0);
     CHECK(plib_plugin_add_library(&registry, "no_such_plugin_library.dll", true) == NULL);
+#if defined(PETELIB_NO_HOT_RELOAD)
+    CHECK(strstr(plib_plugin_get_error(&registry), "without hot reload") != NULL);
+#else
     CHECK(strstr(plib_plugin_get_error(&registry), "not found") != NULL);
+#endif
     CHECK(registry.plugin_count == 0);
 
     int failures = -1;

@@ -157,6 +157,13 @@ extern "C"
         size_t memory_budget; /**< most bytes in use at once; 0 for no limit */
     } plib_core_config_t;
 
+    /**
+     * @brief One of the last lines of the log, for crash reports and on-screen logs.  Any thread.
+     * @param age 0 for the newest line, up to 31.
+     * @return "LEVEL: module: message", or NULL.  Later log lines overwrite the text.
+     */
+    const char *plib_core_get_recent_log(int32_t age);
+
     /** @brief What the modules have allocated. */
     typedef struct plib_core_memory_stats_s
     {

@@ -39,6 +39,12 @@ jobs:
           - { name: Linux GCC, os: ubuntu-latest, options: -DCMAKE_C_COMPILER=gcc }
           - { name: Linux Clang, os: ubuntu-latest, options: -DCMAKE_C_COMPILER=clang }
           - { name: macOS, os: macos-latest, options: "" }
+          # The two ways to build a game: to ship, and to reload while it runs.
+          - { name: Shipping on Windows, config: Release, os: windows-latest, options: -A x64 -DPETELIB_HOT_RELOAD=OFF }
+          - { name: Shipping on Linux, config: Release, os: ubuntu-latest, options: -DPETELIB_HOT_RELOAD=OFF }
+          - { name: Shipping on macOS, config: Release, os: macos-latest, options: -DPETELIB_HOT_RELOAD=OFF }
+          - { name: Shared raylib on Windows, config: Release, os: windows-latest, options: -A x64 -DBUILD_SHARED_LIBS=ON }
+          - { name: Shared raylib on Linux, config: Release, os: ubuntu-latest, options: -DBUILD_SHARED_LIBS=ON }
     steps:
       - uses: actions/checkout@v7
 
