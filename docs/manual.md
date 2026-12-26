@@ -14,9 +14,10 @@ sound mixer, background loading, pathfinding, AI, networking and crash reports.
 - [Reference](#reference)
 
 You need CMake 3.14 or later and a C compiler: Visual Studio 2022 or later, GCC or
-Clang. CMake downloads raylib 5.5 if it isn't installed. On Linux, raylib also needs
-the development packages of X11, OpenGL and ALSA; `.github/workflows/ci.yml` in
-petelib's repository lists them for Ubuntu.
+Clang. CMake downloads raylib 6.2 if it isn't installed; for the older one, add
+`-DPETELIB_RAYLIB_VERSION=5.5`. On Linux, raylib also needs the development packages of
+X11, OpenGL and ALSA; `.github/workflows/ci.yml` in petelib's repository lists them for
+Ubuntu.
 
 ## Your first game
 

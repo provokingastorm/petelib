@@ -9,19 +9,20 @@ All of these licences allow commercial use. petelib's own licence is in `LICENSE
 | Part | Used for | Licence |
 |---|---|---|
 | puff 2.3, changed | Compressed Aseprite files, in petelib | zlib |
-| raylib 5.5 | Window, drawing, input, sound | zlib |
-| GLFW 3.4 | Window and input, in raylib | zlib |
+| raylib 6.2 | Window, drawing, input, sound | zlib |
+| GLFW 3.5.1 | Window and input, in raylib | zlib |
 | glad, cgltf, jsmn, m3d, par_shapes, qoi, qoa, tinyobj_loader_c, vox_loader | OpenGL and file formats, in raylib | MIT |
 | dirent | Folders on Windows, in raylib | see below |
-| miniaudio, dr_wav, dr_mp3, dr_flac, stb_image, stb_image_resize2, stb_image_write, stb_perlin, stb_rect_pack, stb_truetype, stb_vorbis, sinfl, sdefl, msf_gif | Sound and pictures, in raylib | Public domain (chosen where there is a choice) |
+| miniaudio, dr_wav, dr_mp3, dr_flac, stb_image, stb_image_resize2, stb_image_write, stb_perlin, stb_rect_pack, stb_truetype, stb_vorbis, sinfl, sdefl | Sound and pictures, in raylib | Public domain (chosen where there is a choice) |
 | jar_xm, jar_mod | Module music, in raylib | WTFPL 2 |
 
 Two well-known methods were written from their public descriptions: SplitMix64 (Sebastiano
 Vigna, public domain) and CRC-32. The Aseprite reader follows the
 [published file format](https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md).
 
-This list describes raylib 5.5 with its usual settings. Check it again when you use another
-version or add libraries of your own.
+This list describes raylib 6.2 with its usual settings. raylib 5.5 contains the same parts,
+except that it has GLFW 3.4, and msf_gif (public domain). Check the list again when you
+use another version, change raylib's settings or add libraries of your own.
 
 ## puff
 
@@ -53,7 +54,7 @@ Mark Adler    madler@alumni.caltech.edu
 ## raylib
 
 ```text
-Copyright (c) 2013-2024 Ramon Santamaria (@raysan5)
+Copyright (c) 2013-2026 Ramon Santamaria (@raysan5)
 
 This software is provided "as-is", without any express or implied warranty. In no event
 will the authors be held liable for any damages arising from the use of this software.

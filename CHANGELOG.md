@@ -30,8 +30,21 @@ The first version with a promise: what works with 1.0 keeps working in every lat
 
 ### Moving from 0.1
 
-Programs written for 0.1 compile and run unchanged. The older functions are now frozen:
-see [the older functions](docs/manual.md#the-older-functions).
+petelib's own functions work as they did in 0.1. The older functions are now frozen: see
+[the older functions](docs/manual.md#the-older-functions).
+
+petelib now downloads raylib 6.2 instead of 5.5. A project that brings its own raylib keeps
+it, and `-DPETELIB_RAYLIB_VERSION=5.5` downloads the old one. If your game moves to 6.2,
+check these calls to raylib:
+
+- `SetSoundPan` and `SetMusicPan` take -1 (left) to 1 (right). In 5.5 it was 1 (left) to 0
+  (right). **The compiler can't warn you about this one.**
+- `DrawCircleGradient` takes its centre as a `Vector2`.
+- `DrawRectangleLines` and `DrawRectangleRoundedLinesEx` draw inside the rectangle, so
+  outlines can move by a pixel.
+- JPG, TGA, PSD, HDR and FLAC files are off unless you turn them on when building raylib.
+
+raylib's own changelog lists the rest.
 
 ## 0.1.0 (December 2026)
 

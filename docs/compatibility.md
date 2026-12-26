@@ -68,8 +68,9 @@ the tests fail when one changes:
 | MinGW, macOS on Intel | May work; not tested regularly |
 | Web, Android, consoles | Not supported in 1.0 |
 
-petelib 1.0 is built and tested with raylib 5.5. A minor version may move to a newer
-raylib; the changelog will say so.
+petelib 1.0 is built and tested with raylib 6.2, which it downloads by default, and with
+raylib 5.5. A minor version may move to a newer raylib or drop an old one; the changelog
+will say so.
 
 "Supported" means that every change is built and tested there, and that errors which only
 happen there count as errors in petelib.

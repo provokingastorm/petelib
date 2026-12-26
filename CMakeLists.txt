@@ -21,6 +21,8 @@ endif()
 # same way the games do.
 
 # --- Locate raylib (skipped when a parent project already provides it) -----
+set(PETELIB_RAYLIB_VERSION 6.2 CACHE STRING "The raylib version to download: 6.2 or 5.5")
+
 if (NOT TARGET raylib)
 	find_package(raylib QUIET)
 
@@ -32,7 +34,7 @@ if (NOT TARGET raylib)
 		FetchContent_Declare(
 			raylib
 			GIT_REPOSITORY https://github.com/raysan5/raylib.git
-			GIT_TAG 5.5
+			GIT_TAG ${PETELIB_RAYLIB_VERSION}
 			GIT_SHALLOW TRUE
 		)
 		FetchContent_MakeAvailable(raylib)

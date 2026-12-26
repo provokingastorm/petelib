@@ -46,6 +46,9 @@ jobs:
           - { name: Shipping on macOS, config: Release, os: macos-latest, options: -DPETELIB_HOT_RELOAD=OFF -DPETELIB_TEST_PACKAGE=ON }
           - { name: Shared raylib on Windows, config: Release, os: windows-latest, options: -A x64 -DBUILD_SHARED_LIBS=ON }
           - { name: Shared raylib on Linux, config: Release, os: ubuntu-latest, options: -DBUILD_SHARED_LIBS=ON }
+          # The older raylib that still has to work.
+          - { name: raylib 5.5 on Windows, config: Release, os: windows-latest, options: -A x64 -DPETELIB_RAYLIB_VERSION=5.5 }
+          - { name: raylib 5.5 on Linux, config: Release, os: ubuntu-latest, options: -DPETELIB_RAYLIB_VERSION=5.5 }
     steps:
       - uses: actions/checkout@v7
 
