@@ -17,6 +17,7 @@
 
 #define MAX_PATH_LENGTH 400
 #define RELOAD_TIMEOUT_SECONDS 10.0
+#define FILE_TIME_SECONDS 0.05
 #define REFUSAL_SECONDS (PLIB_HOT_RELOAD_SETTLE_SECONDS * 3.0)
 #define COPY_NAME_START "petelib_reload_live_hot_"
 #define DEAD_PROCESS "999999999" /* larger than any process number */
@@ -31,6 +32,9 @@ static plib_plugin_registry_t registry;
 
 static bool write_file(const char *const path, const void *const bytes, const size_t size)
 {
+    /* Changes are noticed by the file's time, and Windows may give two quick writes the same one. */
+    plib_net_sleep_seconds(FILE_TIME_SECONDS);
+
     FILE *const file = fopen(path, "wb");
 
     if (file == NULL)
