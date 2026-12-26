@@ -669,3 +669,20 @@ const plib_navigation_api_v2_t *plib_navigation_get_api_v2(void)
 {
     return &navigation_api;
 }
+
+static const plib_plugin_desc_v2_t navigation_desc = {
+    .abi_version = PLIB_PLUGIN_ABI_VERSION_2,
+    .struct_size = sizeof(plib_plugin_desc_v2_t),
+    .name = PLIB_NAVIGATION_API_NAME,
+    .api = &navigation_api,
+    .api_size = sizeof(navigation_api),
+    .api_major = PLIB_NAVIGATION_API_MAJOR,
+    .api_minor = PLIB_NAVIGATION_API_MINOR,
+    /* Covers the grids too: raise it when plib_navigation_grid_s changes. */
+    .state_version = 1,
+};
+
+const plib_plugin_desc_v2_t *plib_navigation_get_plugin_desc_v2(void)
+{
+    return &navigation_desc;
+}

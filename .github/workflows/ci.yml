@@ -90,6 +90,10 @@ jobs:
       # A new seed for every run; the log shows it, so a failure can be repeated.
       - name: Fuzz for two minutes
         shell: bash
+        env:
+          # A damaged file may ask for up to PLIB_ASEPRITE_MAX_BYTES, more than a
+          # 32-bit program can get.  Let malloc fail, so petelib has to cope.
+          ASAN_OPTIONS: allocator_may_return_null=1
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
             compiler=$(sed -n 's/^CMAKE_LINKER:[A-Z]*=//p' build/CMakeCache.txt)

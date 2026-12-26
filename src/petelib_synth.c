@@ -10,22 +10,33 @@
 
 #define PLIB_SYNTH_TWO_PI 6.28318530718f
 
-static unsigned int noise_state = 0x2545f491u;
+#define PLIB_SYNTH_DEFAULT_NOISE_SEED 0x2545f491u
+
+/* One per copy of petelib, so a plugin library has its own: see the _from functions. */
+static unsigned int noise_state = PLIB_SYNTH_DEFAULT_NOISE_SEED;
 
 void plib_synth_set_noise_seed(const unsigned int seed)
 {
     noise_state = seed != 0u ? seed : 1u;
 }
 
-float plib_synth_noise_sample(void)
+float plib_synth_noise_sample_from(unsigned int *const noise)
 {
-    noise_state ^= noise_state << 13;
-    noise_state ^= noise_state >> 17;
-    noise_state ^= noise_state << 5;
-    return (float)(noise_state & 0xffffu) / 32767.5f - 1.0f;
+    unsigned int state = *noise != 0u ? *noise : PLIB_SYNTH_DEFAULT_NOISE_SEED; /* 0 would stay 0 */
+
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    *noise = state;
+    return (float)(state & 0xffffu) / 32767.5f - 1.0f;
 }
 
-static float oscillate(const plib_synth_oscillator_t oscillator, const float phase)
+float plib_synth_noise_sample(void)
+{
+    return plib_synth_noise_sample_from(&noise_state);
+}
+
+static float oscillate(const plib_synth_oscillator_t oscillator, const float phase, unsigned int *const noise)
 {
     switch (oscillator)
     {
@@ -36,7 +47,7 @@ static float oscillate(const plib_synth_oscillator_t oscillator, const float pha
     case PLIB_SYNTH_OSCILLATOR_TRIANGLE:
         return 1.0f - 4.0f * fabsf(phase - 0.5f);
     case PLIB_SYNTH_OSCILLATOR_NOISE:
-        return plib_synth_noise_sample();
+        return plib_synth_noise_sample_from(noise);
     case PLIB_SYNTH_OSCILLATOR_SINE:
     default:
         return sinf(phase * PLIB_SYNTH_TWO_PI);
@@ -78,7 +89,14 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
                            const plib_synth_voice_t *const voice, const int sample_rate,
                            const bool wrap)
 {
-    if (buffer == NULL || voice == NULL || sample_count <= 0 || sample_rate <= 0 ||
+    plib_synth_render_voice_from(buffer, sample_count, start_sample, voice, sample_rate, wrap, &noise_state);
+}
+
+void plib_synth_render_voice_from(float *const buffer, const int sample_count, const int start_sample,
+                                const plib_synth_voice_t *const voice, const int sample_rate,
+                                const bool wrap, unsigned int *const noise)
+{
+    if (buffer == NULL || voice == NULL || noise == NULL || sample_count <= 0 || sample_rate <= 0 ||
         voice->duration <= 0.0f)
     {
         return;
@@ -134,7 +152,7 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
 
         phase += frequency / (float)sample_rate;
         phase -= floorf(phase);
-        float sample = frequency > 0.0f || voice->oscillator == PLIB_SYNTH_OSCILLATOR_NOISE ? oscillate(voice->oscillator, phase) : 0.0f;
+        float sample = frequency > 0.0f || voice->oscillator == PLIB_SYNTH_OSCILLATOR_NOISE ? oscillate(voice->oscillator, phase, noise) : 0.0f;
 
         if (filtered)
         {
@@ -144,6 +162,11 @@ void plib_synth_render_voice(float *const buffer, const int sample_count, const 
 
         buffer[index] += sample * envelope_at(voice, seconds) * voice->volume;
     }
+}
+
+short plib_synth_limit_sample(const float sample)
+{
+    return (short)(tanhf(sample) * 32000.0f);
 }
 
 Wave plib_synth_make_wave(const float *const buffer, const int sample_count, const int sample_rate)
@@ -169,7 +192,7 @@ Wave plib_synth_make_wave(const float *const buffer, const int sample_count, con
 
     for (int index = 0; index < sample_count; ++index)
     {
-        samples[index] = (short)(tanhf(buffer[index]) * 32000.0f);
+        samples[index] = plib_synth_limit_sample(buffer[index]);
     }
 
     wave.data = samples;

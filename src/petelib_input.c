@@ -13,12 +13,18 @@ static bool is_button(const plib_input_config_t *const config, const int button)
     return button >= 0 && button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS;
 }
 
+/** @brief Is the gamepad connected, and one that counts? */
+static bool is_gamepad_used(const int gamepad, const unsigned int gamepad_mask)
+{
+    return (gamepad_mask == 0 || (gamepad_mask & (1u << gamepad)) != 0) && IsGamepadAvailable(gamepad);
+}
+
 /**
  * @brief Is the binding down?
  *
  * Keys win, so a key press never counts as the pad.
  */
-static bool binding_down(const plib_input_binding_t *const binding, bool *const from_pad)
+static bool binding_down(const plib_input_binding_t *const binding, const unsigned int gamepad_mask, bool *const from_pad)
 {
     for (int slot = 0; slot < PLIB_INPUT_MAX_KEYS; ++slot)
     {
@@ -30,7 +36,7 @@ static bool binding_down(const plib_input_binding_t *const binding, bool *const 
 
     for (int gamepad = 0; gamepad < PLIB_INPUT_MAX_GAMEPADS; ++gamepad)
     {
-        if (!IsGamepadAvailable(gamepad))
+        if (!is_gamepad_used(gamepad, gamepad_mask))
         {
             continue;
         }
@@ -58,13 +64,13 @@ static bool binding_down(const plib_input_binding_t *const binding, bool *const 
 }
 
 /** @brief Strongest left stick deflection across connected pads, per axis. */
-static Vector2 read_stick(const float deadzone)
+static Vector2 read_stick(const float deadzone, const unsigned int gamepad_mask)
 {
     Vector2 best = { 0.0f, 0.0f };
 
     for (int gamepad = 0; gamepad < PLIB_INPUT_MAX_GAMEPADS; ++gamepad)
     {
-        if (!IsGamepadAvailable(gamepad))
+        if (!is_gamepad_used(gamepad, gamepad_mask))
         {
             continue;
         }
@@ -92,10 +98,10 @@ void plib_input_read_devices(const plib_input_config_t *const config, plib_input
 
     for (int button = 0; button < config->button_count && button < PLIB_INPUT_MAX_BUTTONS; ++button)
     {
-        frame->down[button] = binding_down(&config->bindings[button], &frame->from_pad[button]);
+        frame->down[button] = binding_down(&config->bindings[button], config->gamepad_mask, &frame->from_pad[button]);
     }
 
-    frame->stick = read_stick(config->stick_deadzone);
+    frame->stick = read_stick(config->stick_deadzone, config->gamepad_mask);
 }
 
 static float held_axis(const plib_input_t *const input, const plib_input_config_t *const config,

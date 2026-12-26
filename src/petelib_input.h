@@ -38,50 +38,13 @@
 
 #include <stdbool.h>
 
+#include "petelib_input_api.h"
 #include "raylib.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-
-#define PLIB_INPUT_MAX_BUTTONS 32
-#define PLIB_INPUT_MAX_KEYS 4
-#define PLIB_INPUT_MAX_PAD_BUTTONS 2
-#define PLIB_INPUT_MAX_GAMEPADS 4
-#define PLIB_INPUT_NO_BUTTON (-1) /**< no such button */
-
-    /**
-     * @brief One virtual button.
-     *
-     * Unused key and pad button entries are 0 (KEY_NULL, GAMEPAD_BUTTON_UNKNOWN), so designated
-     * initializers can leave them out.
-     */
-    typedef struct plib_input_binding_s
-    {
-        int keys[PLIB_INPUT_MAX_KEYS];               /**< KEY_* */
-        int pad_buttons[PLIB_INPUT_MAX_PAD_BUTTONS]; /**< GAMEPAD_BUTTON_* */
-        int pad_axis;                              /**< GAMEPAD_AXIS_*, e.g. a trigger */
-        float pad_axis_threshold;                  /**< > 0: the axis past this is "down" */
-    } plib_input_binding_t;
-
-    /** @brief A game's button table and stick settings. */
-    typedef struct plib_input_config_s
-    {
-        const plib_input_binding_t *bindings; /**< button_count entries */
-        int button_count;                   /**< <= PLIB_INPUT_MAX_BUTTONS */
-        /** @brief Left direction button, or #PLIB_INPUT_NO_BUTTON. */
-        int left;
-        /** @brief Right direction button, or #PLIB_INPUT_NO_BUTTON. */
-        int right;
-        /** @brief Up direction button, or #PLIB_INPUT_NO_BUTTON. */
-        int up;
-        /** @brief Down direction button, or #PLIB_INPUT_NO_BUTTON. */
-        int down;
-        float stick_deadzone;       /**< smaller deflections are 0 */
-        /** @brief A flick past this presses a direction button. */
-        float stick_menu_threshold;
-    } plib_input_config_t;
 
     /** @brief What the devices said this frame. */
     typedef struct plib_input_frame_s

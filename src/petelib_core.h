@@ -109,16 +109,16 @@ extern "C"
     {
         uint32_t struct_size;
         /**
-         * @brief Allocates memory.  The contents are not cleared.
+         * @brief Allocates memory.  The contents are not cleared.  Any thread.
          *
          * `alignment` is a power of two, or 0 for a default that suits every basic type.
          * `owner` names the module, for the leak report; it is copied.
          * @return NULL when out of memory or over the budget, or on a bad alignment.
          */
         void *(*allocate)(size_t size, size_t alignment, const char *owner);
-        /** @brief Releases memory from `allocate`.  NULL is allowed. */
+        /** @brief Releases memory from `allocate`.  NULL is allowed.  Any thread. */
         void (*release)(void *memory);
-        /** @brief Writes one line to the log, naming the module it is about. */
+        /** @brief Writes one line to the log, naming the module it is about.  Any thread. */
         void (*log)(plib_log_level_t level, const char *module, const char *message);
         /** @brief Seconds on a clock that never goes backwards.  Any thread. */
         double (*time_seconds)(void);
@@ -146,11 +146,13 @@ extern "C"
     {
         uint32_t struct_size; /**< sizeof(plib_core_config_t) */
         void *user;           /**< passed to the hooks below */
-        /** @brief Replaces malloc.  Set both hooks or neither. */
+        /** @brief Replaces malloc.  Set both hooks or neither.
+         * Never called by two threads at once.  Must not use the core itself. */
         void *(*allocate)(void *user, size_t size);
         /** @brief Replaces free. */
         void (*release)(void *user, void *memory);
-        /** @brief Receives the log instead of stderr. */
+        /** @brief Receives the log instead of stderr.  When modules load in the background, it is
+         * called from their threads too. */
         void (*log)(void *user, plib_log_level_t level, const char *module, const char *message);
         size_t memory_budget; /**< most bytes in use at once; 0 for no limit */
     } plib_core_config_t;

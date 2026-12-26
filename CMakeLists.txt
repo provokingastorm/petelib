@@ -33,36 +33,58 @@ endif()
 
 add_library(petelib STATIC
     src/petelib_aseprite.c
+    src/petelib_aseprite_api.c
     src/petelib_behavior.c
+    src/petelib_behavior_api.c
+    src/petelib_builtin.c
     src/petelib_console.c
+    src/petelib_console_api.c
     src/petelib_core.c
     src/petelib_devtools.c
+    src/petelib_devtools_api.c
+    src/petelib_game_module.c
     src/petelib_hot_reload.c
     src/petelib_input.c
+    src/petelib_input_api.c
     src/petelib_math.c
     src/petelib_navigation.c
     src/petelib_navigation_v1.c
     src/petelib_net.c
+    src/petelib_net_api.c
     src/petelib_packet.c
     src/petelib_plugin.c
     src/petelib_synth.c
+    src/petelib_synth_api.c
     src/petelib_ui.c
+    src/petelib_ui_api.c
     src/petelib.h
     src/petelib_aseprite.h
+    src/petelib_aseprite_api.h
     src/petelib_behavior.h
+    src/petelib_behavior_api.h
+    src/petelib_builtin.h
     src/petelib_console.h
+    src/petelib_console_api.h
     src/petelib_core.h
     src/petelib_devtools.h
+    src/petelib_devtools_api.h
+    src/petelib_game.h
     src/petelib_game_module.h
     src/petelib_hot_reload.h
     src/petelib_input.h
+    src/petelib_internal.h
+    src/petelib_input_api.h
     src/petelib_math.h
     src/petelib_navigation.h
     src/petelib_navigation_v1.h
     src/petelib_net.h
+    src/petelib_net_api.h
+    src/petelib_packet.h
     src/petelib_plugin.h
     src/petelib_synth.h
+    src/petelib_synth_api.h
     src/petelib_ui.h
+    src/petelib_ui_api.h
 )
 
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -70,20 +92,32 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
     FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_behavior_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_builtin.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_console_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_core.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_devtools_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_game_module.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_hot_reload.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_input.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_input_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_internal.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_math.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_navigation_v1.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_net_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_packet.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_plugin.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_synth_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_ui_api.h"
 )
 
 # Users (and the tests) include the module headers by name.
@@ -232,6 +266,13 @@ if (PETELIB_BUILD_TESTS)
     petelib_add_test(net)
     petelib_add_test(input)
     petelib_add_test(navigation)
+    petelib_add_test(console)
+    petelib_add_test(synth)
+    petelib_add_test(modules)
+
+    find_package(Threads REQUIRED)
+    petelib_add_test(core_threads)
+    target_link_libraries(petelib_test_core_threads PRIVATE Threads::Threads)
 
     # Hot reload: builds of one plugin that the test swaps while it runs.
     petelib_add_test(reload "$<TARGET_FILE_DIR:petelib_reload_1>")
@@ -250,16 +291,80 @@ if (PETELIB_BUILD_TESTS)
         add_dependencies(petelib_test_reload petelib_reload_${_variant})
     endforeach()
 
+    # The same for version 2 plugins; one build is C++, if there is a compiler for it.
+    include(CheckLanguage)
+    check_language(CXX)
+
+    petelib_add_test(safe_reload "$<TARGET_FILE_DIR:petelib_safe_1>")
+    target_compile_definitions(petelib_test_safe_reload PRIVATE
+        "PLIB_RELOAD_EXTENSION=\"${CMAKE_SHARED_MODULE_SUFFIX}\"")
+
+    foreach (_variant RANGE 1 11)
+        set(_source tests/safe_reload_plugin.c)
+
+        if (_variant EQUAL 11)
+            if (NOT CMAKE_CXX_COMPILER)
+                break()
+            endif()
+
+            enable_language(CXX)
+            set(_source tests/safe_reload_plugin.cpp)
+            target_compile_definitions(petelib_test_safe_reload PRIVATE PLIB_TEST_HAS_CPP)
+        endif()
+
+        add_library(petelib_safe_${_variant} MODULE ${_source} tests/safe_reload_plugin.h)
+        target_include_directories(petelib_safe_${_variant} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_compile_definitions(petelib_safe_${_variant} PRIVATE
+            PLIB_RELOAD_VARIANT=${_variant})
+        petelib_set_test_flags(petelib_safe_${_variant})
+        set_target_properties(petelib_safe_${_variant} PROPERTIES
+            PREFIX "" CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
+
+        if (MSVC)
+            # Debug symbols in Release too: the test checks that each build gets its own.
+            target_compile_options(petelib_safe_${_variant} PRIVATE /Zi)
+            target_link_options(petelib_safe_${_variant} PRIVATE /DEBUG)
+        endif()
+
+        add_dependencies(petelib_test_safe_reload petelib_safe_${_variant})
+    endforeach()
+
+    # The game host with real game libraries.  4 and up use the older interface.
+    petelib_add_test(game_host "$<TARGET_FILE_DIR:petelib_game_1>")
+    target_compile_definitions(petelib_test_game_host PRIVATE
+        "PLIB_RELOAD_EXTENSION=\"${CMAKE_SHARED_MODULE_SUFFIX}\"")
+
+    foreach (_variant RANGE 1 6)
+        if (_variant LESS 4)
+            add_library(petelib_game_${_variant} MODULE tests/game_plugin.c tests/game_plugin.h)
+        else()
+            add_library(petelib_game_${_variant} MODULE
+                tests/game_module_old.c tests/game_plugin.h src/petelib_game_module.c)
+            target_include_directories(petelib_game_${_variant} PRIVATE
+                $<TARGET_PROPERTY:raylib,INTERFACE_INCLUDE_DIRECTORIES>)
+        endif()
+        target_include_directories(petelib_game_${_variant} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_compile_definitions(petelib_game_${_variant} PRIVATE
+            PLIB_RELOAD_VARIANT=${_variant})
+        petelib_set_test_flags(petelib_game_${_variant})
+        set_target_properties(petelib_game_${_variant} PROPERTIES PREFIX "")
+        add_dependencies(petelib_test_game_host petelib_game_${_variant})
+    endforeach()
+
     # Damaged files and packets.  Run it by hand for longer, or with another
     # seed: petelib_test_fuzz <seconds> <seed>
     petelib_add_test(fuzz)
 
     # These must build with nothing but petelib's own headers.
     add_library(petelib_no_raylib_check OBJECT
-        src/petelib_core.c src/petelib_navigation.c)
+        src/petelib_core.c src/petelib_navigation.c src/petelib_behavior_api.c
+        src/petelib_console_api.c src/petelib_net_api.c tests/no_raylib_headers.c)
+    target_include_directories(petelib_no_raylib_check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     petelib_set_test_flags(petelib_no_raylib_check)
 
-    # The game host is only compiled here: running it needs a game and a window.
+    # The game host as games build it; test_game_host.c replaces the window.
     add_library(petelib_game_host_check OBJECT src/petelib_game_host.c)
     target_link_libraries(petelib_game_host_check PRIVATE petelib)
     target_compile_definitions(petelib_game_host_check PRIVATE

@@ -5,13 +5,17 @@
  *
  * @par How it works
  * - The library is never loaded from its build location.  It is copied to
- *   `<name>_hot_<n><ext>` next to it and the copy is loaded, so the linker
- *   can overwrite the original while the game runs (Windows locks loaded
- *   DLLs).
+ *   `<name>_hot_<process>_<n><ext>` next to it and the copy is loaded, so the
+ *   linker can overwrite the original while the game runs (Windows locks
+ *   loaded DLLs).  On Windows the debug symbols (.pdb) are copied too, because
+ *   a debugger locks those.  Copies left by a crash are deleted on the next
+ *   load.
  * - plib_hot_module_poll watches the original's modification time.  Once a
  *   change has stayed unchanged for #PLIB_HOT_RELOAD_SETTLE_SECONDS (so a
  *   half written file is never loaded) the new build is copied and loaded.
  * - If the new build cannot be loaded, the old one keeps running.
+ * - plib_hot_module_check does the same in two steps: it loads the new build
+ *   beside the old one, and nothing is swapped until plib_hot_module_commit.
  *
  * @par Entry point
  * The library exposes a single entry point, named by the host, with the
@@ -64,10 +68,27 @@ extern "C"
         long long pending_write_time; /**< changed mtime waiting to settle */
         double pending_since_seconds;
         bool is_change_pending;
-        int load_count;                 /**< successful loads, names the copies */
+        int load_count; /**< builds dealt with: loaded, rejected or broken */
         plib_hot_module_accept_fn accept; /**< NULL: accept every build */
         void *accept_user;
+
+        double settle_seconds; /**< starts as PLIB_HOT_RELOAD_SETTLE_SECONDS */
+        int failed_attempts;   /**< at loading the pending change */
+
+        /** @brief A new build that is loaded but not swapped in yet. */
+        char next_path[PLIB_HOT_RELOAD_MAX_PATH];
+        void *next_handle; /**< NULL: there is none */
+        const void *next_api;
+        long long next_write_time;
     } plib_hot_module_t;
+
+    /** @brief What plib_hot_module_check found. */
+    typedef enum plib_hot_module_check_e
+    {
+        PLIB_HOT_MODULE_UNCHANGED = 0, /**< nothing new, or it is still settling */
+        PLIB_HOT_MODULE_READY,         /**< `next_api` is the new build's entry() result */
+        PLIB_HOT_MODULE_FAILED         /**< the new file can't be used; reported once per change */
+    } plib_hot_module_check_t;
 
     /**
      * @brief Loads the library at `library_path` and calls `entry_symbol`.
@@ -97,6 +118,38 @@ extern "C"
      *     library's table.
      */
     bool plib_hot_module_poll(plib_hot_module_t *module);
+
+    /**
+     * @brief Checks for a new build and loads it beside the running one, without swapping.
+     *
+     * After PLIB_HOT_MODULE_READY both builds are loaded.  Finish with plib_hot_module_commit or
+     * plib_hot_module_reject; until then every call returns PLIB_HOT_MODULE_READY.  The accept
+     * check is not used.
+     * @param module Module to check.
+     * @return What was found.
+     */
+    plib_hot_module_check_t plib_hot_module_check(plib_hot_module_t *module);
+
+    /**
+     * @brief Like plib_hot_module_check, but loads the file at once, even when it has not changed.
+     *
+     * For a "reload" key, and for tests.
+     * @param module Module to check.
+     * @return PLIB_HOT_MODULE_READY or PLIB_HOT_MODULE_FAILED.
+     */
+    plib_hot_module_check_t plib_hot_module_check_now(plib_hot_module_t *module);
+
+    /**
+     * @brief Swaps the new build in and unloads the old one.
+     * @param module Module with a new build ready.
+     */
+    void plib_hot_module_commit(plib_hot_module_t *module);
+
+    /**
+     * @brief Unloads the new build.  The same file is not tried again until it changes.
+     * @param module Module with a new build ready.
+     */
+    void plib_hot_module_reject(plib_hot_module_t *module);
 
     /**
      * @brief Unloads the library and deletes the loaded copy.

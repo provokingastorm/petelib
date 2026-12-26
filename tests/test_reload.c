@@ -18,7 +18,8 @@
 #define MAX_PATH_LENGTH 400
 #define RELOAD_TIMEOUT_SECONDS 10.0
 #define REFUSAL_SECONDS (PLIB_HOT_RELOAD_SETTLE_SECONDS * 3.0)
-#define MAX_COPIES 32
+#define COPY_NAME_START "petelib_reload_live_hot_"
+#define DEAD_PROCESS "999999999" /* larger than any process number */
 
 static int checks_run = 0;
 static int checks_failed = 0;
@@ -86,28 +87,30 @@ static const reload_api_t *get_api(void)
     return (const reload_api_t *)plib_plugin_get_api(&registry, "reload", 0);
 }
 
-/** @brief The number of loaded copies still on disk.  Can delete them as well. */
+/** @brief The number of loaded copies still on disk, debug symbols not included.  Can delete all of them as well. */
 static int count_copies(const bool delete_them)
 {
+    const FilePathList files = LoadDirectoryFiles(library_folder);
     int count = 0;
 
-    for (int number = 0; number < MAX_COPIES; ++number)
+    for (unsigned int index = 0; index < files.count; ++index)
     {
-        char path[MAX_PATH_LENGTH];
+        const char *const path = files.paths[index];
 
-        snprintf(path, sizeof(path), "%s/petelib_reload_live_hot_%d%s", library_folder, number, PLIB_RELOAD_EXTENSION);
-
-        if (FileExists(path))
+        if (strncmp(GetFileName(path), COPY_NAME_START, strlen(COPY_NAME_START)) != 0)
         {
-            count += 1;
+            continue;
+        }
 
-            if (delete_them)
-            {
-                remove(path);
-            }
+        count += IsFileExtension(path, PLIB_RELOAD_EXTENSION);
+
+        if (delete_them)
+        {
+            remove(path);
         }
     }
 
+    UnloadDirectoryFiles(files);
     return count;
 }
 
@@ -127,15 +130,18 @@ static void check_refused(const int variant, const char *const expected_error)
     CHECK(failures == 0);
 }
 
-/** @brief A file that can't be loaded at all may still be being written: keep running. */
+/** @brief A file that can't be loaded at all: reported once, and the old build keeps running. */
 static void check_unloadable(const char *const expected_error)
 {
     int failures = 0;
 
+    CHECK(poll_for(RELOAD_TIMEOUT_SECONDS, &failures) == 0);
+    CHECK(failures == 1);
+    CHECK(strstr(plib_plugin_get_error(&registry), expected_error) != NULL);
+    CHECK(get_api() != NULL && get_api()->get_build() == 2);
+
     CHECK(poll_for(REFUSAL_SECONDS, &failures) == 0);
     CHECK(failures == 0);
-    CHECK(strstr(plib_hot_module_get_last_error(), expected_error) != NULL);
-    CHECK(get_api() != NULL && get_api()->get_build() == 2);
 }
 
 static void test_reload(void)
@@ -195,11 +201,13 @@ static void test_reload(void)
     CHECK(get_api()->count_up(state) == 4);
     CHECK(count_copies(false) == 1);
 
-    /* A failing reload hook is reported, with the new build in place. */
+    /* A failing reload hook is undone: the old build runs, with the state it had. */
     CHECK(build_variant(8));
-    CHECK(poll_for(RELOAD_TIMEOUT_SECONDS, &failures) == 1 && failures == 1);
+    CHECK(poll_for(RELOAD_TIMEOUT_SECONDS, &failures) == 0 && failures == 1);
     CHECK(strstr(plib_plugin_get_error(&registry), "failed to reload") != NULL);
-    CHECK(get_api()->get_build() == 8);
+    CHECK(get_api()->get_build() == 2);
+    CHECK(state->count == 4 && state->reloads == 2);
+    CHECK(count_copies(false) == 1);
 
     /* And a good one still goes in after all that. */
     CHECK(build_variant(2));
@@ -244,7 +252,7 @@ static void test_leftover_copy(void)
     char path[MAX_PATH_LENGTH];
     int unload_count = 0;
 
-    snprintf(path, sizeof(path), "%s/petelib_reload_live_hot_0%s", library_folder, PLIB_RELOAD_EXTENSION);
+    snprintf(path, sizeof(path), "%s/" COPY_NAME_START DEAD_PROCESS "_0%s", library_folder, PLIB_RELOAD_EXTENSION);
 
     CHECK(write_file(path, "old", 3));
 
@@ -255,6 +263,67 @@ static void test_leftover_copy(void)
     CHECK(plib_plugin_start_all(&registry));
     plib_plugin_stop_all(&registry);
     CHECK(count_copies(false) == 0);
+}
+
+static bool accept_unless_told(const void *const api, void *const user)
+{
+    return api != NULL && !*(const bool *)user;
+}
+
+/** @brief Polls a module until it has dealt with a new file.  @return true if it was swapped in. */
+static bool poll_module(plib_hot_module_t *const module, bool *const was_pending)
+{
+    const double end = plib_net_time_seconds() + RELOAD_TIMEOUT_SECONDS;
+    const int load_count = module->load_count;
+
+    *was_pending = false;
+
+    while (module->load_count == load_count && plib_net_time_seconds() < end)
+    {
+        if (plib_hot_module_poll(module))
+        {
+            return true;
+        }
+
+        *was_pending = *was_pending || module->is_change_pending;
+    }
+
+    return false;
+}
+
+/** @brief The module on its own, the way game hosts use it. */
+static void test_module(void)
+{
+    static plib_hot_module_t module;
+    bool is_refusing = false;
+    bool was_pending = false;
+
+    CHECK(build_variant(1));
+    CHECK(plib_hot_module_load(&module, live_path, PLIB_PLUGIN_ENTRY_SYMBOL));
+    CHECK(module.load_count == 1 && !module.is_change_pending);
+    plib_hot_module_set_accept(&module, accept_unless_told, &is_refusing);
+
+    CHECK(build_variant(2));
+    CHECK(poll_module(&module, &was_pending) && was_pending);
+    CHECK(module.load_count == 2 && !module.is_change_pending);
+
+    const void *const api = module.api;
+
+    /* Refused and broken builds: the count goes up, so a host can tell and go on. */
+    is_refusing = true;
+    CHECK(build_variant(1));
+    CHECK(!poll_module(&module, &was_pending) && was_pending);
+    CHECK(module.load_count == 3 && !module.is_change_pending && module.api == api);
+    CHECK(strstr(plib_hot_module_get_last_error(), "rejected") != NULL);
+
+    CHECK(write_file(live_path, "broken", 6));
+    CHECK(!poll_module(&module, &was_pending) && was_pending);
+    CHECK(module.load_count == 4 && !module.is_change_pending && module.api == api);
+    CHECK(count_copies(false) == 1);
+
+    plib_hot_module_unload(&module);
+    plib_hot_module_unload(&module);
+    CHECK(module.api == NULL && count_copies(false) == 0);
 }
 
 int main(const int argc, char **const argv)
@@ -275,6 +344,7 @@ int main(const int argc, char **const argv)
     test_reload();
     test_quick_rebuilds();
     test_leftover_copy();
+    test_module();
 
     remove(live_path);
 

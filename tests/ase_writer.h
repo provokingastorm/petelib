@@ -235,7 +235,7 @@ static void put_linked_cel(buffer_t *const buffer, const int layer, const int fr
 }
 
 /** @brief Tileset 0.  `pixels` may be NULL: the tiles are then only described, not stored. */
-static void put_tileset(buffer_t *const buffer, const unsigned int tile_count,
+static inline void put_tileset(buffer_t *const buffer, const unsigned int tile_count,
                         const unsigned int tile_width, const unsigned int tile_height,
                         const unsigned char *const pixels, const size_t pixel_bytes)
 {
@@ -266,7 +266,7 @@ static void put_tileset(buffer_t *const buffer, const unsigned int tile_count,
 #define TILE_X_FLIP 0x20000000u
 
 /** @brief A tilemap cel on layer 0.  `map` holds 4 bytes per tile. */
-static void put_tilemap_cel(buffer_t *const buffer, const int width, const int height,
+static inline void put_tilemap_cel(buffer_t *const buffer, const int width, const int height,
                             const unsigned char *const map, const size_t map_bytes)
 {
     const size_t chunk_start = begin_chunk(buffer, 0x2005);
@@ -314,7 +314,7 @@ static void put_tags(buffer_t *const buffer, const test_tag_t *const tags, const
     end_chunk(buffer, chunk_start);
 }
 
-static void put_palette(buffer_t *const buffer, const Color *const colors, const int count)
+static inline void put_palette(buffer_t *const buffer, const Color *const colors, const int count)
 {
     const size_t chunk_start = begin_chunk(buffer, 0x2019);
 

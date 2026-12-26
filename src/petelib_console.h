@@ -38,6 +38,7 @@ extern "C" {
         char name[PLIB_CONSOLE_MAX_NAME];
         plib_console_command_fn call;
         void *user;
+        char owner[PLIB_CONSOLE_MAX_NAME]; /**< "" for commands without one */
     } plib_console_command_t;
 
     /** @brief Caller-owned storage.  Treat fields as private. */
@@ -75,6 +76,39 @@ extern "C" {
      */
     bool plib_console_register(plib_console_t *console, const char *name,
                              plib_console_command_fn call, void *user);
+
+    /**
+     * @brief Registers a command in the name of an owner, so it can be removed with it.
+     *
+     * A plugin that can reload registers its commands in `start` and `resume`, and calls
+     * plib_console_unregister_owner in `suspend` and `stop`.  Otherwise the console would go on
+     * calling code that is no longer there.
+     * @param console Console to add the command to.
+     * @param owner Name of the owner, for example the plugin's.  Shorter than PLIB_CONSOLE_MAX_NAME.
+     * @param name Command name, as for plib_console_register.
+     * @param call Callback that runs the command.
+     * @param user Passed through to `call`.
+     * @return false on invalid input, when the command table is full, or when the name belongs to
+     *     another owner.
+     */
+    bool plib_console_register_owned(plib_console_t *console, const char *owner, const char *name,
+                                     plib_console_command_fn call, void *user);
+
+    /**
+     * @brief Removes a command.  A command may remove itself while it runs.
+     * @param console Console to remove it from.
+     * @param name Command name.
+     * @return false when there is no such command.
+     */
+    bool plib_console_unregister(plib_console_t *console, const char *name);
+
+    /**
+     * @brief Removes every command of an owner.
+     * @param console Console to remove them from.
+     * @param owner The owner's name.
+     * @return How many were removed.
+     */
+    int plib_console_unregister_owner(plib_console_t *console, const char *owner);
 
     /**
      * @brief Runs a line.

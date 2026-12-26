@@ -1,0 +1,45 @@
+/**
+ * @file petelib_builtin.c
+ * @brief Adds petelib's own modules to a plugin registry (see petelib_builtin.h).
+ */
+
+#include "petelib_builtin.h"
+
+#include "petelib_aseprite_api.h"
+#include "petelib_behavior_api.h"
+#include "petelib_console_api.h"
+#include "petelib_devtools_api.h"
+#include "petelib_input_api.h"
+#include "petelib_navigation.h"
+#include "petelib_net_api.h"
+#include "petelib_synth_api.h"
+#include "petelib_ui_api.h"
+
+bool plib_builtin_add_all(plib_plugin_registry_t *const registry)
+{
+    const plib_plugin_desc_v2_t *const descriptors[] = {
+        plib_navigation_get_plugin_desc_v2(),
+        plib_behavior_get_plugin_desc(),
+        plib_input_get_plugin_desc(),
+        plib_console_get_plugin_desc(),
+        plib_aseprite_get_plugin_desc(),
+        plib_animation_get_plugin_desc(),
+        plib_sprite_get_plugin_desc(),
+        plib_synth_get_plugin_desc(),
+        plib_net_get_plugin_desc(),
+        plib_ui_get_plugin_desc(),
+#ifndef PETELIB_NO_DEVTOOLS
+        plib_devtools_get_plugin_desc(),
+#endif
+    };
+
+    for (size_t index = 0; index < sizeof(descriptors) / sizeof(descriptors[0]); ++index)
+    {
+        if (plib_plugin_add_static_v2(registry, descriptors[index]) == NULL)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}

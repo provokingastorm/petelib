@@ -9,26 +9,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "petelib_devtools_api.h"
 #include "raylib.h"
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-
-    typedef enum plib_devtools_mode_e
-    {
-        PLIB_DEVTOOLS_MODE_NONE = 0,
-        PLIB_DEVTOOLS_MODE_VERIFY,
-        PLIB_DEVTOOLS_MODE_CAPTURE
-    } plib_devtools_mode_t;
-
-    /** @brief Result of plib_devtools_parse_args. */
-    typedef struct plib_devtools_args_s
-    {
-        plib_devtools_mode_t mode;
-        int verify_target; /**< zero-based; -1 means all targets */
-    } plib_devtools_args_t;
 
     /**
      * @brief Parses the shared `--verify`, optional project-specific target option, and `--capture

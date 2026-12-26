@@ -4,7 +4,7 @@
  * channel (declared in petelib_net.h).
  */
 
-#include "petelib_net.h"
+#include "petelib_packet.h"
 
 #include <math.h>
 #include <string.h>
