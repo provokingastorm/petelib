@@ -22,7 +22,7 @@ version,** if it uses what this manual and the headers describe.
 
 It covers:
 
-- every header in `src` except `petelib_internal.h` and `petelib_os.h`: functions,
+- every header in `src` except `petelib_os.h` and those ending in `internal.h`: functions,
   structs, constants and function tables
 - the CMake package, the target `petelib`, `petelib_add_game`, `petelib_add_game_host` and
   the `PETELIB_` options in the [README](../README.md)
@@ -43,7 +43,8 @@ It does not cover:
 - behavior that contradicts the documentation: that is an error, and gets corrected
 - wording of messages and log lines, exact timing, and exact pictures or sound samples
 - the size of structs that begin with `struct_size`, and code that depends on it
-- `petelib_internal.h`, `petelib_os.h`, `tests`, `tools`, and anything not documented
+- headers ending in `internal.h`, `petelib_os.h`, `tests`, `tools`, and anything not
+  documented
 
 If a security problem can't be solved within these rules, safety comes first. The
 changelog will say so clearly.

@@ -68,6 +68,7 @@ New modules follow [the interface rules](docs/interface-rules.md).
 | `petelib_input_api.h` | One pad per player, changeable keys, mouse and touch |
 | `petelib_settings_api.h` | Settings for menus, a text file and the console |
 | `petelib_save_api.h` | Saves with a version, a checksum and a backup |
+| `petelib_archive_api.h` | Structs as binary, JSON or XML files, with lists and pointers |
 | `petelib_jobs_api.h` | Work on other threads |
 | `petelib_crash_api.h` | Crash reports |
 | `petelib_text_api.h` | Texts in several languages, with plural forms |

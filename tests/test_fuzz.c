@@ -1,7 +1,7 @@
 /**
  * @file test_fuzz.c
- * @brief Feeds damaged .ase files, packets, saves, settings, key bindings, behavior trees and
- * translated texts to the readers.
+ * @brief Feeds damaged .ase files, packets, saves, settings, key bindings, behavior trees,
+ * translated texts and archives to the readers.
  *
  * A pass means nothing crashed, so build it with PETELIB_SANITIZE to also
  * catch reads and writes that are out of bounds without crashing.
@@ -30,6 +30,8 @@
 #define PACKET_READS 30
 #define FILE_RUNS 500 /* one run in so many also goes through a file, which is slow */
 #define TEXT_RUNS 20
+#define ARCHIVE_FORMATS 4
+#define ARCHIVE_NODES 6
 #define SAVE_PATH "petelib_fuzz.sav"
 #define SETTINGS_PATH "petelib_fuzz.txt"
 
@@ -396,6 +398,181 @@ static void read_texts(void)
     texts_api->destroy(texts);
 }
 
+/* ========================================================================== */
+/* Archives                                                                   */
+/* ========================================================================== */
+
+/** @brief In front of all memory that an archive takes, so that whatever a damaged file leaves is found. */
+typedef struct tracked_s
+{
+    struct tracked_s *next;
+    struct tracked_s *previous;
+    double alignment[2];
+} tracked_t;
+
+static tracked_t tracked_list = { .next = &tracked_list, .previous = &tracked_list };
+
+static void *tracked_allocate(const size_t size, const size_t alignment, const char *const owner)
+{
+    tracked_t *const block = (size < SIZE_MAX - sizeof(*block)) ? (tracked_t *)malloc(sizeof(*block) + size) : NULL;
+
+    (void)alignment;
+    (void)owner;
+
+    if (block == NULL)
+    {
+        return NULL;
+    }
+
+    block->next = tracked_list.next;
+    block->previous = &tracked_list;
+    block->next->previous = block;
+    tracked_list.next = block;
+    return block + 1;
+}
+
+static void tracked_release(void *const memory)
+{
+    if (memory != NULL)
+    {
+        tracked_t *const block = (tracked_t *)memory - 1;
+
+        block->next->previous = block->previous;
+        block->previous->next = block->next;
+        free(block);
+    }
+}
+
+typedef struct archive_node_s
+{
+    int32_t kind;
+    char name[8];
+    char *text;
+    void *bytes;
+    size_t byte_count;
+    double *numbers;
+    int32_t number_count;
+    struct archive_node_s *owned;
+    struct archive_node_s *shared;
+    void *other;
+    const plib_archive_type_t *other_type;
+} archive_node_t;
+
+static plib_result_t visit_archive_node(const plib_archive_api_t *api, plib_archive_t *archive, const char *name, void *value);
+
+static const plib_archive_type_t archive_node_type = { sizeof(plib_archive_type_t), "node", sizeof(archive_node_t), visit_archive_node };
+static const plib_archive_type_t *const archive_types[] = { &archive_node_type };
+
+static plib_result_t visit_archive_node(const plib_archive_api_t *const api, plib_archive_t *const archive, const char *const name, void *const value)
+{
+    archive_node_t *const node = (archive_node_t *)value;
+    uint32_t version = 0;
+
+    api->begin_object(archive, name);
+    api->visit_version(archive, "node", 1, &version);
+    api->visit_enum(archive, "kind", &node->kind, sizeof(node->kind));
+    api->visit_string(archive, "name", node->name, sizeof(node->name));
+    api->visit_string_allocated(archive, "text", &node->text);
+    api->visit_bytes_allocated(archive, "bytes", &node->bytes, &node->byte_count);
+    api->visit_array_allocated(archive, "numbers", api->get_basic_type(PLIB_ARCHIVE_F64), (void **)&node->numbers, &node->number_count);
+    api->visit_owned(archive, "owned", &archive_node_type, (void **)&node->owned);
+    api->visit_shared(archive, "shared", &archive_node_type, (void **)&node->shared);
+    api->visit_polymorphic(archive, "other", true, &node->other, &node->other_type);
+    return api->end_object(archive);
+}
+
+static bool build_archives(buffer_t *const out_files)
+{
+    const plib_core_api_t *const core = plib_core_get_api();
+    const plib_archive_api_t *const api = plib_archive_get_api();
+    static char text[] = "a <b> & \"c\"";
+    static double numbers[] = { 0.1, 2.0, -3e30 };
+    archive_node_t nodes[ARCHIVE_NODES] = { { 0 } };
+    unsigned char pixels[4 * 4 * 4] = { 0 };
+    Image image = { .data = pixels, .width = 4, .height = 4, .mipmaps = 1, .format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+
+    for (int index = 0; index < ARCHIVE_NODES; ++index)
+    {
+        archive_node_t *const next = (index + 1 < ARCHIVE_NODES) ? &nodes[index + 1] : NULL;
+
+        nodes[index] = (archive_node_t){
+            .kind = index,
+            .name = "node",
+            .text = text,
+            .bytes = numbers,
+            .byte_count = sizeof(numbers),
+            .numbers = numbers,
+            .number_count = 3,
+            .owned = (index % 2 == 0) ? next : NULL,
+            .shared = &nodes[0],
+            .other = (index % 2 == 1) ? next : NULL,
+            .other_type = &archive_node_type,
+        };
+    }
+
+    for (int format = 0; format < ARCHIVE_FORMATS; ++format)
+    {
+        const plib_archive_config_t config = { .struct_size = sizeof(config), .format = (plib_archive_format_t)format, .types = archive_types, .type_count = 1 };
+        plib_archive_t *archive = NULL;
+        const void *data = NULL;
+
+        out_files[format] = (buffer_t){ 0 };
+        api->create_writer(core, &config, &archive);
+        visit_archive_node(api, archive, "root", &nodes[0]);
+        plib_archive_visit_image(api, archive, "image", &image);
+
+        if (api->finish(archive, &data, &out_files[format].size) == PLIB_OK)
+        {
+            out_files[format].data = (unsigned char *)malloc(out_files[format].size);
+        }
+
+        if (out_files[format].data != NULL)
+        {
+            memcpy(out_files[format].data, data, out_files[format].size);
+        }
+
+        api->destroy(archive);
+
+        if (out_files[format].data == NULL)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static void read_archive(const buffer_t *const good_files)
+{
+    const plib_archive_api_t *const api = plib_archive_get_api();
+    const plib_archive_format_t format = (plib_archive_format_t)random_below(ARCHIVE_FORMATS);
+    const plib_archive_config_t config = { .struct_size = sizeof(config), .format = format, .types = archive_types, .type_count = 1 };
+    plib_core_api_t core = *plib_core_get_api();
+    plib_archive_t *archive = NULL;
+    archive_node_t node = { 0 };
+    Image image = { 0 };
+    size_t size = 0;
+    unsigned char *const bytes = make_damaged_copy(&good_files[format], &size);
+
+    core.allocate = tracked_allocate;
+    core.release = tracked_release;
+
+    if (api->create_reader(&core, &config, bytes, size, &archive) == PLIB_OK)
+    {
+        visit_archive_node(api, archive, "root", &node);
+        plib_archive_visit_image(api, archive, "image", &image);
+        UnloadImage(image);
+        api->destroy(archive);
+    }
+
+    free(bytes);
+
+    while (tracked_list.next != &tracked_list)
+    {
+        tracked_release(tracked_list.next + 1);
+    }
+}
+
 int main(const int argc, char **const argv)
 {
     const double seconds = (argc > 1) ? atof(argv[1]) : 0.0;
@@ -404,6 +581,7 @@ int main(const int argc, char **const argv)
     const plib_core_config_t core_config = { .struct_size = sizeof(core_config), .log = log_nothing };
     buffer_t docs[DOC_COUNT];
     buffer_t good_save;
+    buffer_t good_archives[ARCHIVE_FORMATS];
     long runs = 0;
     long accepted = 0;
 
@@ -416,6 +594,12 @@ int main(const int argc, char **const argv)
     if (plib_core_init(&core_config) != PLIB_OK || !build_save(&good_save))
     {
         printf("fuzz: the save could not be made\n");
+        return 1;
+    }
+
+    if (!build_archives(good_archives))
+    {
+        printf("fuzz: the archives could not be made\n");
         return 1;
     }
 
@@ -443,6 +627,7 @@ int main(const int argc, char **const argv)
         if (runs % TEXT_RUNS == 0)
         {
             read_texts();
+            read_archive(good_archives);
         }
 
         if (runs % FILE_RUNS == 0)
@@ -457,6 +642,11 @@ int main(const int argc, char **const argv)
     for (int index = 0; index < DOC_COUNT; ++index)
     {
         free(docs[index].data);
+    }
+
+    for (int index = 0; index < ARCHIVE_FORMATS; ++index)
+    {
+        free(good_archives[index].data);
     }
 
     plib_core_get_api()->release(good_save.data);

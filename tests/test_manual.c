@@ -105,6 +105,87 @@ static void test_save(void)
     CHECK(save_api->remove(path) == PLIB_OK);
 }
 
+/* [archive types] */
+typedef struct player_s
+{
+    char name[32];
+    int32_t lives;
+    plib_vec2_t position;
+    int32_t scores[8];
+    int32_t score_count;
+} player_t;
+
+/** @brief Saves and loads a player. */
+static plib_result_t visit_player(const plib_archive_api_t *const api, plib_archive_t *const archive, const char *const name, void *const value)
+{
+    player_t *const player = (player_t *)value;
+    uint32_t version = 0;
+
+    api->begin_object(archive, name);
+    api->visit_version(archive, "player", 2, &version);
+    api->visit_string(archive, "name", player->name, sizeof(player->name));
+    api->visit_i32(archive, "lives", &player->lives);
+    api->visit_vec2(archive, "position", &player->position);
+
+    if (version >= 2) /* older files don't have it */
+    {
+        api->visit_array(archive, "scores", api->get_basic_type(PLIB_ARCHIVE_I32), player->scores, 8, &player->score_count);
+    }
+
+    return api->end_object(archive);
+}
+
+static const plib_archive_type_t player_type = { sizeof(plib_archive_type_t), "player", sizeof(player_t), visit_player };
+/* [/archive types] */
+
+static void test_archive(void)
+{
+    const player_t player = { .name = "Ann", .lives = 3, .position = { 1.5f, 2.0f }, .scores = { 10, 20 }, .score_count = 2 };
+
+    /* [archive file] */
+    const plib_archive_api_t *const archives = plib_archive_get_api();
+    const plib_archive_config_t config = { .struct_size = sizeof(config), .format = PLIB_ARCHIVE_JSON };
+    player_t loaded = { 0 };
+
+    archives->write_file(core, &config, "player.json", &player_type, &player);
+
+    if (archives->read_file(core, &config, "player.json", &player_type, &loaded) != PLIB_OK)
+    {
+        /* The log says what was wrong with the file.  Don't use `loaded`. */
+    }
+    /* [/archive file] */
+
+    CHECK(strcmp(loaded.name, "Ann") == 0 && loaded.lives == 3 && loaded.score_count == 2 && loaded.scores[1] == 20);
+    remove("player.json");
+
+    const char *const path = "manual_archive.sav";
+
+    /* [archive save] */
+    plib_archive_t *archive = NULL;
+    plib_save_write_t save = { .struct_size = sizeof(save), .path = path, .kind = "my_game", .version = 1 };
+
+    archives->create_writer(core, NULL, &archive); /* no config: binary */
+    visit_player(archives, archive, "player", (void *)&player);
+
+    if (archives->finish(archive, &save.data, &save.size) == PLIB_OK)
+    {
+        plib_save_get_api()->write(core, &save);
+    }
+
+    archives->destroy(archive);
+    /* [/archive save] */
+
+    plib_save_data_t data = { .struct_size = sizeof(data) };
+
+    CHECK(plib_save_get_api()->read(core, path, "my_game", &data) == PLIB_OK);
+    CHECK(archives->create_reader(core, NULL, data.data, data.size, &archive) == PLIB_OK);
+    memset(&loaded, 0, sizeof(loaded));
+    CHECK(visit_player(archives, archive, "player", &loaded) == PLIB_OK && loaded.lives == 3);
+    archives->destroy(archive);
+    plib_save_get_api()->release(core, &data);
+    CHECK(plib_save_get_api()->remove(path) == PLIB_OK);
+}
+
 /* [jobs] */
 typedef struct blur_s
 {
@@ -659,6 +740,7 @@ int main(void)
 
     test_settings();
     test_save();
+    test_archive();
     test_jobs();
     test_audio();
     test_assets();

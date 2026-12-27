@@ -5,6 +5,7 @@
 
 #include "petelib_builtin.h"
 
+#include "petelib_archive_api.h"
 #include "petelib_aseprite_api.h"
 #include "petelib_assets_api.h"
 #include "petelib_audio_api.h"
@@ -50,6 +51,7 @@ bool plib_builtin_add_all(plib_plugin_registry_t *const registry)
         plib_crowd_get_plugin_desc(),
         plib_replay_get_plugin_desc(),
         plib_text_get_plugin_desc(),
+        plib_archive_get_plugin_desc(),
 #ifndef PETELIB_NO_DEVTOOLS
         plib_devtools_get_plugin_desc(),
 #endif

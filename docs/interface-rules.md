@@ -26,6 +26,7 @@ Every module follows these rules through its function table.
 | `plib.crowd` | `petelib_crowd_api.h` | Characters that walk around each other |
 | `plib.replay` | `petelib_replay_api.h` | Records input and plays it again |
 | `plib.text` | `petelib_text_api.h` | The game's texts in several languages |
+| `plib.archive` | `petelib_archive_api.h` | Structs as binary, JSON or XML |
 | `plib.devtools` | `petelib_devtools_api.h` | Behavior tree viewer, profile, screenshots; left out with `PETELIB_NO_DEVTOOLS` |
 | `game` | `petelib_game.h` | Your game |
 

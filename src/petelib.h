@@ -26,6 +26,7 @@
  *   petelib_<module>_api.h with its function table
  * - petelib_net.h: UDP sockets and a headless clock
  * - petelib_packet.h: packet readers and writers, reliable messages
+ * - petelib_archive_raylib.h: saves and loads raylib's types as binary, JSON or XML
  * - petelib_input.h: keyboard + gamepads -> one virtual pad
  * - petelib_aseprite.h: Aseprite (.ase) loader, sprite atlas and tag player
  *
@@ -54,6 +55,8 @@
 #include "petelib_net.h"
 #include "petelib_input.h"
 #include "petelib_aseprite.h"
+#include "petelib_archive_api.h"
+#include "petelib_archive_raylib.h"
 #include "petelib_assets_api.h"
 #include "petelib_audio_api.h"
 #include "petelib_behavior_api.h"

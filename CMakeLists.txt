@@ -42,6 +42,9 @@ if (NOT TARGET raylib)
 endif()
 
 add_library(petelib STATIC
+    src/petelib_archive_api.c
+    src/petelib_archive_raylib.c
+    src/petelib_archive_text.c
     src/petelib_aseprite.c
     src/petelib_aseprite_api.c
     src/petelib_assets_api.c
@@ -81,6 +84,9 @@ add_library(petelib STATIC
     src/petelib_ui.c
     src/petelib_ui_api.c
     src/petelib.h
+    src/petelib_archive_api.h
+    src/petelib_archive_internal.h
+    src/petelib_archive_raylib.h
     src/petelib_aseprite.h
     src/petelib_aseprite_api.h
     src/petelib_assets_api.h
@@ -128,6 +134,9 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src"
     PREFIX "Header Files"
     FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_archive_api.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_archive_internal.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_archive_raylib.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_aseprite_api.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/petelib_assets_api.h"
@@ -443,6 +452,7 @@ if (PETELIB_BUILD_TESTS)
     petelib_add_test(replay)
     petelib_add_test(behavior_text)
     petelib_add_test(text)
+    petelib_add_test(archive)
 
     if (PETELIB_HOT_RELOAD)
     # Hot reload: builds of one plugin that the test swaps while it runs.
@@ -536,7 +546,7 @@ if (PETELIB_BUILD_TESTS)
         src/petelib_jobs_api.c src/petelib_save_api.c src/petelib_settings_api.c
         src/petelib_crash_api.c src/petelib_messages_api.c src/petelib_profiler_api.c
         src/petelib_crowd_api.c src/petelib_replay_api.c src/petelib_text_api.c
-        src/petelib_behavior_text.c
+        src/petelib_behavior_text.c src/petelib_archive_api.c src/petelib_archive_text.c
         tests/no_raylib_headers.c)
     target_include_directories(petelib_no_raylib_check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     petelib_set_test_flags(petelib_no_raylib_check)

@@ -23,6 +23,8 @@ The first version with a promise: what works with 1.0 keeps working in every lat
 - **Characters:** paths with costs, crowds that walk around each other, and behavior trees
   in text files that load again while the game runs.
 - **Record and replay** of input, and texts in several languages with plural forms.
+- **Archives:** one function for each struct saves and loads it as binary, JSON or XML, with
+  lists, pointers, versions and raylib's types. Files work with the C++ library cereal.
 - **`find_package(petelib)`,** a [manual](docs/manual.md), and a complete example game.
 
 ### Corrected

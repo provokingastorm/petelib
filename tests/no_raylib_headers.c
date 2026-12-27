@@ -3,6 +3,7 @@
  * @brief Only compiled: the plugin interfaces must not need raylib.
  */
 
+#include "petelib_archive_api.h"
 #include "petelib_aseprite_api.h"
 #include "petelib_assets_api.h"
 #include "petelib_audio_api.h"

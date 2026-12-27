@@ -275,6 +275,99 @@ if (save_api->read(core, path, "my_game", &loaded) == PLIB_OK)
 A struct in a file is only safe while its layout stays the same: use sized types such as
 `int32_t`, add fields at the end, and raise the version each time.
 
+### Structs as binary, JSON or XML
+
+`petelib_archive_api.h` turns structs with texts, lists and pointers into a file and back.
+You write one function for each type, and it both saves and loads:
+
+<!-- code: tests/test_manual.c#archive types -->
+```c
+typedef struct player_s
+{
+    char name[32];
+    int32_t lives;
+    plib_vec2_t position;
+    int32_t scores[8];
+    int32_t score_count;
+} player_t;
+
+/** @brief Saves and loads a player. */
+static plib_result_t visit_player(const plib_archive_api_t *const api, plib_archive_t *const archive, const char *const name, void *const value)
+{
+    player_t *const player = (player_t *)value;
+    uint32_t version = 0;
+
+    api->begin_object(archive, name);
+    api->visit_version(archive, "player", 2, &version);
+    api->visit_string(archive, "name", player->name, sizeof(player->name));
+    api->visit_i32(archive, "lives", &player->lives);
+    api->visit_vec2(archive, "position", &player->position);
+
+    if (version >= 2) /* older files don't have it */
+    {
+        api->visit_array(archive, "scores", api->get_basic_type(PLIB_ARCHIVE_I32), player->scores, 8, &player->score_count);
+    }
+
+    return api->end_object(archive);
+}
+
+static const plib_archive_type_t player_type = { sizeof(plib_archive_type_t), "player", sizeof(player_t), visit_player };
+```
+
+<!-- code: tests/test_manual.c#archive file -->
+```c
+const plib_archive_api_t *const archives = plib_archive_get_api();
+const plib_archive_config_t config = { .struct_size = sizeof(config), .format = PLIB_ARCHIVE_JSON };
+player_t loaded = { 0 };
+
+archives->write_file(core, &config, "player.json", &player_type, &player);
+
+if (archives->read_file(core, &config, "player.json", &player_type, &loaded) != PLIB_OK)
+{
+    /* The log says what was wrong with the file.  Don't use `loaded`. */
+}
+```
+
+| Format | Use it for |
+|---|---|
+| `PLIB_ARCHIVE_BINARY` | Speed and size, on one kind of processor. Fields must come in the same order as when saved. |
+| `PLIB_ARCHIVE_PORTABLE_BINARY` | The same, for files that move between processors |
+| `PLIB_ARCHIVE_JSON` and `PLIB_ARCHIVE_XML` | Files that people read or edit: levels, settings, mods. Fields are found by name, in any order. |
+
+For a player's progress, give the bytes to `plib.save`, which adds the checksum and the
+backup:
+
+<!-- code: tests/test_manual.c#archive save -->
+```c
+plib_archive_t *archive = NULL;
+plib_save_write_t save = { .struct_size = sizeof(save), .path = path, .kind = "my_game", .version = 1 };
+
+archives->create_writer(core, NULL, &archive); /* no config: binary */
+visit_player(archives, archive, "player", (void *)&player);
+
+if (archives->finish(archive, &save.data, &save.size) == PLIB_OK)
+{
+    plib_save_get_api()->write(core, &save);
+}
+
+archives->destroy(archive);
+```
+
+- **Errors:** an archive keeps its first error and ignores every call after it, so check
+  only the last one.
+- **Checks:** a damaged file can't crash the loader, but it can hold a player with -5
+  lives. Check your values, and call `fail` when one is wrong.
+- **Memory:** functions that end in `_allocated`, and those for pointers, load into memory
+  from the core. Release it with `core->release`.
+- **Pointers:** `visit_owned` is for the only pointer to an object, `visit_shared` for
+  several pointers to one, and `visit_polymorphic` for a pointer to one of several types.
+
+`petelib_archive_raylib.h` does the same for raylib's types: vectors, matrices, colors,
+rectangles, cameras, rays, boxes, transforms and images.
+
+The files are those of the C++ library [cereal](https://uscilab.github.io/cereal/) 1.3, so
+tools written with it can read and write them.
+
 ### Jobs
 
 `petelib_jobs_api.h` spreads work over the processor's cores.

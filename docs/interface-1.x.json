@@ -1,6 +1,8 @@
 {
  "headers": [
   "petelib.h",
+  "petelib_archive_api.h",
+  "petelib_archive_raylib.h",
   "petelib_aseprite.h",
   "petelib_aseprite_api.h",
   "petelib_assets_api.h",
@@ -41,6 +43,18 @@
   "petelib_version.h"
  ],
  "macros": {
+  "PLIB_ARCHIVE_API_NAME": [
+   "\"plib.archive\""
+  ],
+  "PLIB_ARCHIVE_API_MAJOR": [
+   "1"
+  ],
+  "PLIB_ARCHIVE_MAX_DEPTH": [
+   "512"
+  ],
+  "PLIB_ARCHIVE_MAX_BYTES": [
+   "(256*1024*1024)"
+  ],
   "PLIB_ASEPRITE_MAX_BYTES": [
    "(1024*1024*1024)"
   ],
@@ -434,6 +448,42 @@
   ]
  },
  "enums": {
+  "plib_archive_format_t": [
+   "PLIB_ARCHIVE_BINARY=0",
+   "PLIB_ARCHIVE_PORTABLE_BINARY",
+   "PLIB_ARCHIVE_JSON",
+   "PLIB_ARCHIVE_XML"
+  ],
+  "plib_archive_basic_t": [
+   "PLIB_ARCHIVE_BOOL=0",
+   "PLIB_ARCHIVE_I8",
+   "PLIB_ARCHIVE_I16",
+   "PLIB_ARCHIVE_I32",
+   "PLIB_ARCHIVE_I64",
+   "PLIB_ARCHIVE_U8",
+   "PLIB_ARCHIVE_U16",
+   "PLIB_ARCHIVE_U32",
+   "PLIB_ARCHIVE_U64",
+   "PLIB_ARCHIVE_F32",
+   "PLIB_ARCHIVE_F64",
+   "PLIB_ARCHIVE_VEC2",
+   "PLIB_ARCHIVE_VEC3",
+   "PLIB_ARCHIVE_COLOR"
+  ],
+  "plib_archive_raylib_t": [
+   "PLIB_ARCHIVE_RAYLIB_VECTOR2=0",
+   "PLIB_ARCHIVE_RAYLIB_VECTOR3",
+   "PLIB_ARCHIVE_RAYLIB_VECTOR4",
+   "PLIB_ARCHIVE_RAYLIB_MATRIX",
+   "PLIB_ARCHIVE_RAYLIB_COLOR",
+   "PLIB_ARCHIVE_RAYLIB_RECTANGLE",
+   "PLIB_ARCHIVE_RAYLIB_CAMERA2D",
+   "PLIB_ARCHIVE_RAYLIB_CAMERA3D",
+   "PLIB_ARCHIVE_RAYLIB_RAY",
+   "PLIB_ARCHIVE_RAYLIB_BOUNDING_BOX",
+   "PLIB_ARCHIVE_RAYLIB_TRANSFORM",
+   "PLIB_ARCHIVE_RAYLIB_IMAGE"
+  ],
   "plib_aseprite_layer_type_t": [
    "PLIB_ASEPRITE_LAYER_IMAGE=0",
    "PLIB_ASEPRITE_LAYER_GROUP=1",
@@ -532,6 +582,73 @@
   ]
  },
  "structs": {
+  "plib_archive_type_t": [
+   "uint32_t struct_size",
+   "const char*name",
+   "size_t size",
+   "plib_archive_visit_fn visit"
+  ],
+  "plib_archive_config_t": [
+   "uint32_t struct_size",
+   "plib_archive_format_t format",
+   "void*user",
+   "const plib_archive_type_t*const*types",
+   "int32_t type_count",
+   "bool(*write)(void*user,const void*data,size_t size)",
+   "bool is_big_endian",
+   "bool is_compact",
+   "int32_t indent_size",
+   "char indent_character",
+   "int32_t float_digits",
+   "bool has_no_xml_sizes"
+  ],
+  "plib_archive_api_t": [
+   "uint32_t struct_size",
+   "plib_result_t(*create_writer)(const plib_core_api_t*core,const plib_archive_config_t*config,plib_archive_t**out_archive)",
+   "plib_result_t(*create_reader)(const plib_core_api_t*core,const plib_archive_config_t*config,const void*data,size_t size,plib_archive_t**out_archive)",
+   "void(*destroy)(plib_archive_t*archive)",
+   "plib_result_t(*finish)(plib_archive_t*archive,const void**out_data,size_t*out_size)",
+   "plib_result_t(*write_file)(const plib_core_api_t*core,const plib_archive_config_t*config,const char*path,const plib_archive_type_t*type,const void*value)",
+   "plib_result_t(*read_file)(const plib_core_api_t*core,const plib_archive_config_t*config,const char*path,const plib_archive_type_t*type,void*out_value)",
+   "bool(*is_loading)(const plib_archive_t*archive)",
+   "plib_archive_format_t(*get_format)(const plib_archive_t*archive)",
+   "void*(*get_user)(const plib_archive_t*archive)",
+   "plib_result_t(*get_result)(const plib_archive_t*archive)",
+   "const char*(*get_message)(const plib_archive_t*archive)",
+   "plib_result_t(*fail)(plib_archive_t*archive,plib_result_t result,const char*message)",
+   "plib_result_t(*begin_object)(plib_archive_t*archive,const char*name)",
+   "plib_result_t(*end_object)(plib_archive_t*archive)",
+   "plib_result_t(*begin_array)(plib_archive_t*archive,const char*name,int32_t*count)",
+   "plib_result_t(*end_array)(plib_archive_t*archive)",
+   "plib_result_t(*visit_version)(plib_archive_t*archive,const char*type_name,uint32_t current_version,uint32_t*out_version)",
+   "plib_result_t(*visit_bool)(plib_archive_t*archive,const char*name,bool*value)",
+   "plib_result_t(*visit_i8)(plib_archive_t*archive,const char*name,int8_t*value)",
+   "plib_result_t(*visit_i16)(plib_archive_t*archive,const char*name,int16_t*value)",
+   "plib_result_t(*visit_i32)(plib_archive_t*archive,const char*name,int32_t*value)",
+   "plib_result_t(*visit_i64)(plib_archive_t*archive,const char*name,int64_t*value)",
+   "plib_result_t(*visit_u8)(plib_archive_t*archive,const char*name,uint8_t*value)",
+   "plib_result_t(*visit_u16)(plib_archive_t*archive,const char*name,uint16_t*value)",
+   "plib_result_t(*visit_u32)(plib_archive_t*archive,const char*name,uint32_t*value)",
+   "plib_result_t(*visit_u64)(plib_archive_t*archive,const char*name,uint64_t*value)",
+   "plib_result_t(*visit_f32)(plib_archive_t*archive,const char*name,float*value)",
+   "plib_result_t(*visit_f64)(plib_archive_t*archive,const char*name,double*value)",
+   "plib_result_t(*visit_size)(plib_archive_t*archive,const char*name,size_t*value)",
+   "plib_result_t(*visit_enum)(plib_archive_t*archive,const char*name,void*value,size_t size)",
+   "plib_result_t(*visit_vec2)(plib_archive_t*archive,const char*name,plib_vec2_t*value)",
+   "plib_result_t(*visit_vec3)(plib_archive_t*archive,const char*name,plib_vec3_t*value)",
+   "plib_result_t(*visit_color)(plib_archive_t*archive,const char*name,plib_color_t*value)",
+   "plib_result_t(*visit_string)(plib_archive_t*archive,const char*name,char*text,size_t capacity)",
+   "plib_result_t(*visit_string_allocated)(plib_archive_t*archive,const char*name,char**text)",
+   "plib_result_t(*visit_bytes)(plib_archive_t*archive,const char*name,void*data,size_t size)",
+   "plib_result_t(*visit_bytes_allocated)(plib_archive_t*archive,const char*name,void**data,size_t*size)",
+   "const plib_archive_type_t*(*get_basic_type)(plib_archive_basic_t basic)",
+   "plib_result_t(*visit_fixed_array)(plib_archive_t*archive,const char*name,const plib_archive_type_t*type,void*elements,int32_t count)",
+   "plib_result_t(*visit_array)(plib_archive_t*archive,const char*name,const plib_archive_type_t*type,void*elements,int32_t capacity,int32_t*count)",
+   "plib_result_t(*visit_array_allocated)(plib_archive_t*archive,const char*name,const plib_archive_type_t*type,void**elements,int32_t*count)",
+   "plib_result_t(*visit_owned)(plib_archive_t*archive,const char*name,const plib_archive_type_t*type,void**pointer)",
+   "plib_result_t(*visit_shared)(plib_archive_t*archive,const char*name,const plib_archive_type_t*type,void**pointer)",
+   "plib_result_t(*visit_polymorphic)(plib_archive_t*archive,const char*name,bool is_shared,void**pointer,const plib_archive_type_t**type)"
+  ],
   "plib_aseprite_layer_t": [
    "char name[PLIB_ASEPRITE_NAME_MAX]",
    "plib_aseprite_layer_type_t type",
@@ -1589,6 +1706,21 @@
   ]
  },
  "functions": {
+  "plib_archive_get_api": "const plib_archive_api_t*plib_archive_get_api(void)",
+  "plib_archive_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_archive_get_plugin_desc(void)",
+  "plib_archive_raylib_get_type": "const plib_archive_type_t*plib_archive_raylib_get_type(plib_archive_raylib_t type)",
+  "plib_archive_visit_vector2": "plib_result_t plib_archive_visit_vector2(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Vector2*value)",
+  "plib_archive_visit_vector3": "plib_result_t plib_archive_visit_vector3(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Vector3*value)",
+  "plib_archive_visit_vector4": "plib_result_t plib_archive_visit_vector4(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Vector4*value)",
+  "plib_archive_visit_matrix": "plib_result_t plib_archive_visit_matrix(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Matrix*value)",
+  "plib_archive_visit_color": "plib_result_t plib_archive_visit_color(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Color*value)",
+  "plib_archive_visit_rectangle": "plib_result_t plib_archive_visit_rectangle(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Rectangle*value)",
+  "plib_archive_visit_camera2d": "plib_result_t plib_archive_visit_camera2d(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Camera2D*value)",
+  "plib_archive_visit_camera3d": "plib_result_t plib_archive_visit_camera3d(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Camera3D*value)",
+  "plib_archive_visit_ray": "plib_result_t plib_archive_visit_ray(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Ray*value)",
+  "plib_archive_visit_bounding_box": "plib_result_t plib_archive_visit_bounding_box(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,BoundingBox*value)",
+  "plib_archive_visit_transform": "plib_result_t plib_archive_visit_transform(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Transform*value)",
+  "plib_archive_visit_image": "plib_result_t plib_archive_visit_image(const plib_archive_api_t*api,plib_archive_t*archive,const char*name,Image*value)",
   "plib_aseprite_load": "bool plib_aseprite_load(plib_aseprite_t*ase,const char*path)",
   "plib_aseprite_load_from_memory": "bool plib_aseprite_load_from_memory(plib_aseprite_t*ase,const void*data,size_t size)",
   "plib_aseprite_load_with_core": "plib_result_t plib_aseprite_load_with_core(plib_aseprite_t*ase,const plib_core_api_t*core,const void*data,size_t size,const char**out_error)",
@@ -1796,6 +1928,9 @@
   "plib_ui_get_plugin_desc": "const plib_plugin_desc_v2_t*plib_ui_get_plugin_desc(void)"
  },
  "types": {
+  "plib_archive_t": "typedef struct plib_archive_s plib_archive_t",
+  "plib_archive_api_s": "struct plib_archive_api_s",
+  "plib_archive_visit_fn": "typedef plib_result_t(*plib_archive_visit_fn)(const struct plib_archive_api_s*api,plib_archive_t*archive,const char*name,void*value)",
   "plib_aseprite_document_t": "typedef struct plib_aseprite_document_s plib_aseprite_document_t",
   "plib_sprite_t": "typedef struct plib_sprite_s plib_sprite_t",
   "plib_assets_t": "typedef struct plib_assets_s plib_assets_t",
@@ -1834,6 +1969,7 @@
   "plib_text_t": "typedef struct plib_text_s plib_text_t"
  },
  "minors": {
+  "PLIB_ARCHIVE_API": 0,
   "PLIB_ASEPRITE_API": 1,
   "PLIB_ANIMATION_API": 0,
   "PLIB_SPRITE_API": 1,

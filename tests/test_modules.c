@@ -492,7 +492,7 @@ int main(void)
     CHECK(plib_builtin_add_all(&registry));
     CHECK(!plib_builtin_add_all(&registry)); /* the names are taken */
     CHECK(plib_plugin_start_all(&registry));
-    CHECK(registry.started_count == 22);
+    CHECK(registry.started_count == 23);
 
     const size_t blocks = get_blocks();
 

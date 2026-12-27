@@ -10,7 +10,7 @@ write the licence and check the points below.
 | Question | Finding |
 |---|---|
 | Who wrote petelib | Every commit in the repository has the same author. Nobody else has to agree to a new licence. |
-| Code from others | Only the decompression code, adapted from Mark Adler's puff. Its licence allows selling. The notice was missing and is now in `src/petelib_aseprite.c`. |
+| Code from others | The decompression code, adapted from Mark Adler's puff, and `plib.archive`, based on the C++ library cereal. Both licences allow selling. Cereal's (BSD 3-Clause) also asks that its notice comes with every finished game: `petelib_add_game` copies `THIRD_PARTY_NOTICES.md`, which has it. |
 | raylib and its parts | Not in petelib's package; CMake downloads them. All allow commercial use. Games must include their notices: `THIRD_PARTY_NOTICES.md`. |
 | Test pictures | The Mercia sprites from Wargroove were never in the repository. The demo that uses them, `tests/aseprite_mercia_demo.c`, is not in the package. The sprites of Star Catcher were made for it. |
 | petelib's licence today | MIT, in a public repository |
